@@ -1,4 +1,4 @@
-import { Plane, MapPin, Clock, Users, ArrowRight } from "lucide-react";
+import { Car, MapPin, Clock, Users, ArrowRight } from "lucide-react";
 import { cn } from "../lib/utils";
 
 export default function HomePage() {
@@ -7,8 +7,8 @@ export default function HomePage() {
       {/* Navigation */}
       <nav className="flex items-center justify-between px-6 py-4 border-b border-slate-800">
         <div className="flex items-center gap-2">
-          <Plane className="w-6 h-6 text-sky-400" />
-          <span className="font-bold text-lg tracking-tight">TransportSystem</span>
+          <Car className="w-6 h-6 text-sky-400" />
+          <span className="font-bold text-lg tracking-tight">Glydn</span>
         </div>
         <div className="flex gap-4 text-sm text-slate-400">
           <a href="#" className="hover:text-white transition-colors">Ride</a>
@@ -20,8 +20,8 @@ export default function HomePage() {
       {/* Hero */}
       <section className="flex flex-col items-center justify-center px-6 py-24 text-center">
         <div className="inline-flex items-center gap-2 bg-sky-500/10 border border-sky-500/20 rounded-full px-4 py-1.5 text-sky-400 text-sm mb-8">
-          <Plane className="w-3.5 h-3.5" />
-          <span>Flight-style Transport Network</span>
+          <Car className="w-3.5 h-3.5" />
+          <span>Glide in a flight-style ride</span>
         </div>
 
         <h1 className="text-5xl font-bold tracking-tight max-w-2xl mb-6 leading-tight">
@@ -57,7 +57,7 @@ export default function HomePage() {
                 "text-white font-semibold rounded-xl py-3 text-sm"
               )}
             >
-              Find a ride
+              Book a ride
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -68,7 +68,7 @@ export default function HomePage() {
       <section className="grid grid-cols-3 gap-4 max-w-2xl mx-auto px-6 pb-24">
         {[
           { icon: Users, label: "Active Riders", value: "10K+" },
-          { icon: Plane, label: "Routes Mapped", value: "500+" },
+          { icon: Car, label: "Routes Mapped", value: "500+" },
           { icon: Clock, label: "Avg Wait Time", value: "4 min" },
         ].map(({ icon: Icon, label, value }) => (
           <div
