@@ -18,7 +18,7 @@
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.5.2",
     "lucide-react": "^0.453.0",
-    "@lucide/react": "^0.453.0"
+    "lucide-react": "^0.453.0"
   },
   "devDependencies": {
     "@types/node": "^20",
