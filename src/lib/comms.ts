@@ -1,19 +1,9 @@
-/**
- * comms.ts — In-App Communication & Ratings
- * Location: src/lib/comms.ts
- *
- * Handles:
- *  - In-app text messages between rider and driver (mock transport layer)
- *  - Masked phone call initiation (production: Twilio Proxy or AWS Connect)
- *  - Post-ride ratings: rider rates driver, driver rates rider
- *  - Running average rating calculation
- */
-
-// ─── Types ───────────────────────────────────
+// src/lib/comms.ts
 
 export type MessageSender = "RIDER" | "DRIVER" | "SYSTEM";
 export type MessageStatus = "SENT" | "DELIVERED" | "READ";
 export type CallStatus = "INITIATED" | "RINGING" | "CONNECTED" | "ENDED" | "FAILED";
+export type CommMode = "IN_APP" | "CARRIER";
 
 export interface ChatMessage {
   id: string;
@@ -33,7 +23,6 @@ export interface Conversation {
   driverId: string;
   messages: ChatMessage[];
   createdAt: string;
-  /** Conversations auto-close 2 hours after ride completion */
   closedAt?: string;
 }
 
@@ -41,20 +30,15 @@ export interface CallSession {
   id: string;
   bookingRef: string;
   initiatedBy: MessageSender;
-  /** Masked number shown to both parties — real numbers never exposed */
   maskedNumber: string;
   status: CallStatus;
+  mode: CommMode;
   startedAt: string;
   endedAt?: string;
   durationSeconds?: number;
 }
 
-export type RatingCategory =
-  | "PUNCTUALITY"
-  | "CLEANLINESS"
-  | "COMMUNICATION"
-  | "SAFETY"
-  | "OVERALL";
+export type RatingCategory = "PUNCTUALITY" | "CLEANLINESS" | "COMMUNICATION" | "SAFETY" | "OVERALL";
 
 export interface RatingCategoryScore {
   category: RatingCategory;
@@ -64,16 +48,13 @@ export interface RatingCategoryScore {
 export interface Rating {
   id: string;
   bookingRef: string;
-  /** Who is being rated */
   subjectId: string;
   subjectRole: "RIDER" | "DRIVER";
-  /** Who gave the rating */
   raterId: string;
   scores: RatingCategoryScore[];
   overallScore: number;
   comment?: string;
   ratedAt: string;
-  /** Ratings can be flagged for review */
   flagged: boolean;
 }
 
@@ -86,9 +67,6 @@ export interface RatingSummary {
   recentComments: string[];
 }
 
-// ─── Constants ───────────────────────────────
-
-/** Quick-reply templates shown in the chat UI */
 export const QUICK_REPLIES: Record<MessageSender, string[]> = {
   RIDER: [
     "I'm at the pickup point.",
@@ -107,13 +85,7 @@ export const QUICK_REPLIES: Record<MessageSender, string[]> = {
   SYSTEM: [],
 };
 
-const MASKED_NUMBER_POOL = [
-  "+44 7700 900123",
-  "+44 7700 900456",
-  "+44 7700 900789",
-];
-
-// ─── Conversation ────────────────────────────
+const MASKED_NUMBER_POOL = ["+44 7700 900123", "+44 7700 900456", "+44 7700 900789"];
 
 export function createConversation(p: {
   bookingRef: string;
@@ -126,48 +98,26 @@ export function createConversation(p: {
     riderId: p.riderId,
     driverId: p.driverId,
     messages: [
-      systemMessage(
-        "CONV-INIT",
-        p.bookingRef,
-        `Your ride (${p.bookingRef}) is confirmed. You can message your driver here. ` +
-          "Messages are deleted 2 hours after ride completion."
-      ),
+      {
+        id: "MSG-SYS-" + Date.now(),
+        conversationId: "CONV-INIT",
+        sender: "SYSTEM",
+        senderName: "TransportSystem",
+        body: `Your ride (${p.bookingRef}) is confirmed. You can message your driver here. Messages are deleted 2 hours after ride completion.`,
+        status: "DELIVERED",
+        sentAt: new Date().toISOString(),
+      },
     ],
     createdAt: new Date().toISOString(),
   };
 }
 
-function systemMessage(
-  convId: string,
-  bookingRef: string,
-  body: string
-): ChatMessage {
-  return {
-    id: "MSG-SYS-" + Date.now(),
-    conversationId: convId,
-    sender: "SYSTEM",
-    senderName: "TransportSystem",
-    body,
-    status: "DELIVERED",
-    sentAt: new Date().toISOString(),
-  };
-}
-
 export function sendMessage(
   conversation: Conversation,
-  p: {
-    sender: MessageSender;
-    senderName: string;
-    body: string;
-  }
+  p: { sender: MessageSender; senderName: string; body: string }
 ): Conversation {
-  if (conversation.closedAt) {
-    throw new Error(
-      "This conversation has been closed. Messages cannot be sent after ride completion."
-    );
-  }
+  if (conversation.closedAt) throw new Error("This conversation has been closed.");
   if (!p.body.trim()) throw new Error("Message body cannot be empty.");
-
   const msg: ChatMessage = {
     id: "MSG-" + Date.now(),
     conversationId: conversation.id,
@@ -177,7 +127,6 @@ export function sendMessage(
     status: "SENT",
     sentAt: new Date().toISOString(),
   };
-
   return { ...conversation, messages: [...conversation.messages, msg] };
 }
 
@@ -201,25 +150,22 @@ export function closeConversation(conversation: Conversation): Conversation {
 }
 
 export function getUnreadCount(conversation: Conversation, role: MessageSender): number {
-  return conversation.messages.filter(
-    (m) => m.sender !== role && m.status !== "READ"
-  ).length;
+  return conversation.messages.filter((m) => m.sender !== role && m.status !== "READ").length;
 }
-
-// ─── Calls ───────────────────────────────────
 
 export function initiateCall(p: {
   bookingRef: string;
   initiatedBy: MessageSender;
+  mode?: CommMode;
 }): CallSession {
-  const maskedNumber =
-    MASKED_NUMBER_POOL[Math.floor(Math.random() * MASKED_NUMBER_POOL.length)];
+  const maskedNumber = MASKED_NUMBER_POOL[Math.floor(Math.random() * MASKED_NUMBER_POOL.length)];
   return {
     id: "CALL-" + Date.now(),
     bookingRef: p.bookingRef,
     initiatedBy: p.initiatedBy,
     maskedNumber,
     status: "INITIATED",
+    mode: p.mode ?? "IN_APP",
     startedAt: new Date().toISOString(),
   };
 }
@@ -232,7 +178,20 @@ export function endCall(session: CallSession): CallSession {
   return { ...session, status: "ENDED", endedAt, durationSeconds };
 }
 
-// ─── Ratings ─────────────────────────────────
+// Returns a browser-native tel: URI for carrier voice calls
+export function initiateCarrierCall(driverPhoneNumber: string): string {
+  const cleaned = driverPhoneNumber.replace(/\s+/g, "");
+  return `tel:${cleaned}`;
+}
+
+// Returns a browser-native sms: URI for carrier SMS; appends pre-filled body when provided
+export function initiateCarrierSMS(driverPhoneNumber: string, messageBody?: string): string {
+  const cleaned = driverPhoneNumber.replace(/\s+/g, "");
+  if (messageBody && messageBody.trim().length > 0) {
+    return `sms:${cleaned}?body=${encodeURIComponent(messageBody.trim())}`;
+  }
+  return `sms:${cleaned}`;
+}
 
 export function createRating(p: {
   bookingRef: string;
@@ -243,12 +202,8 @@ export function createRating(p: {
   comment?: string;
 }): Rating {
   if (p.scores.length === 0) throw new Error("At least one score is required.");
-
   const overallScore =
-    Math.round(
-      (p.scores.reduce((s, r) => s + r.score, 0) / p.scores.length) * 10
-    ) / 10;
-
+    Math.round((p.scores.reduce((s, r) => s + r.score, 0) / p.scores.length) * 10) / 10;
   return {
     id: "RTG-" + Date.now(),
     bookingRef: p.bookingRef,
@@ -268,10 +223,7 @@ export function buildRatingSummary(
   role: "RIDER" | "DRIVER",
   ratings: Rating[]
 ): RatingSummary {
-  const userRatings = ratings.filter(
-    (r) => r.subjectId === userId && !r.flagged
-  );
-
+  const userRatings = ratings.filter((r) => r.subjectId === userId && !r.flagged);
   if (userRatings.length === 0) {
     return {
       userId,
@@ -288,16 +240,17 @@ export function buildRatingSummary(
       recentComments: [],
     };
   }
-
   const avgOverall =
     Math.round(
       (userRatings.reduce((s, r) => s + r.overallScore, 0) / userRatings.length) * 10
     ) / 10;
-
   const categories: RatingCategory[] = [
-    "PUNCTUALITY", "CLEANLINESS", "COMMUNICATION", "SAFETY", "OVERALL",
+    "PUNCTUALITY",
+    "CLEANLINESS",
+    "COMMUNICATION",
+    "SAFETY",
+    "OVERALL",
   ];
-
   const avgByCategory = {} as Record<RatingCategory, number>;
   for (const cat of categories) {
     const catScores = userRatings.flatMap((r) =>
@@ -308,20 +261,24 @@ export function buildRatingSummary(
         ? Math.round((catScores.reduce((a, b) => a + b, 0) / catScores.length) * 10) / 10
         : 5;
   }
-
   const recentComments = userRatings
     .filter((r) => r.comment)
     .slice(-5)
     .map((r) => r.comment!);
-
-  return { userId, role, totalRatings: userRatings.length, averageOverall: avgOverall, averageByCategory: avgByCategory, recentComments };
+  return {
+    userId,
+    role,
+    totalRatings: userRatings.length,
+    averageOverall: avgOverall,
+    averageByCategory: avgByCategory,
+    recentComments,
+  };
 }
 
 export function flagRating(rating: Rating): Rating {
   return { ...rating, flagged: true };
 }
 
-/** Star display helper: returns array of filled/empty indicators */
 export function starsFromScore(score: number): ("full" | "half" | "empty")[] {
   return [1, 2, 3, 4, 5].map((i) => {
     if (score >= i) return "full";
