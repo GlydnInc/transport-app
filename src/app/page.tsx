@@ -1,3 +1,5 @@
+"use client";
+
 import { Car, MapPin, Clock, Users, ArrowRight } from "lucide-react";
 import { cn } from "../lib/utils";
 
@@ -50,7 +52,7 @@ export default function HomePage() {
                 placeholder="Drop-off location"
               />
             </div>
-            <button
+            <button onClick={() => alert("Button is working!")}
               className={cn(
                 "w-full flex items-center justify-center gap-2",
                 "bg-sky-500 hover:bg-sky-400 transition-colors",
