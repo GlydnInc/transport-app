@@ -133,16 +133,6 @@ export default function RootLayout({
           src="https://korablobstorage.blob.core.windows.net/modal-bucket/korapay-collections.min.js"
           id="korapay-sdk"
           strategy="afterInteractive"
-          onLoad={() => {
-            // Flush any queued callbacks registered before the SDK loaded
-          }}
-          onError={() => {
-            if (typeof window !== "undefined") {
-              console.warn(
-                "[Glydn] Korapay SDK failed to load. Payment flows will degrade gracefully."
-              );
-            }
-          }}
         />
 
         <Script

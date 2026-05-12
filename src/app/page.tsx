@@ -6,17 +6,35 @@ import { cn } from "../lib/utils";
 export default function HomePage() {
   return (
     <main className="min-h-screen bg-slate-950 text-white">
-      {/* Navigation */}
+            {/* Navigation */}
       <nav className="flex items-center justify-between px-6 py-4 border-b border-slate-800">
-        <div className="flex items-center gap-2">
-          <Car className="w-6 h-6 text-sky-400" />
-          <span className="font-bold text-lg tracking-tight">Glydn</span>
+        <div className="text-xl font-bold text-sky-500">Glydn</div>
+        <div className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-400">
+          <button 
+            onClick={() => alert("Ride system loading...")} 
+            className="hover:text-white transition-colors"
+          >
+            Ride
+          </button>
+          <button 
+            onClick={() => alert("Drive registration opening soon!")} 
+            className="hover:text-white transition-colors"
+          >
+            Drive
+          </button>
+          <button 
+            onClick={() => alert("Routes are being mapped...")} 
+            className="hover:text-white transition-colors"
+          >
+            Routes
+          </button>
         </div>
-        <div className="flex gap-4 text-sm text-slate-400">
-          <a href="#" className="hover:text-white transition-colors">Ride</a>
-          <a href="#" className="hover:text-white transition-colors">Drive</a>
-          <a href="#" className="hover:text-white transition-colors">Routes</a>
-        </div>
+        <button 
+          onClick={() => alert("Login coming soon!")}
+          className="text-sm font-medium bg-slate-900 hover:bg-slate-800 px-4 py-2 rounded-lg transition-colors"
+        >
+          Sign In
+        </button>
       </nav>
 
       {/* Hero */}
