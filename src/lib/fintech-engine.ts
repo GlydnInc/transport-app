@@ -1,5 +1,5 @@
 // src/lib/fintech-engine.ts
-import { createClient } from '@/lib/supabase-clients';
+import { createClient } from '@/lib/supabase-client';
 import { createHmac } from 'crypto';
 
 // ============================================================
