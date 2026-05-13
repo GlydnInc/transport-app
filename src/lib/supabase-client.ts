@@ -24,4 +24,4 @@ export const supabase: SupabaseClient = supabaseCreateClient(
 // HARMONIZED: The "Bridge" that fixes the current error
 export const createClient = () => {
   return supabase;
-};
+};// Fresh build
