@@ -39,7 +39,7 @@ export default function ActivitiesMonitor() {
       <div className="flex justify-between items-center border-b border-slate-200 pb-6">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Activities</h1>
-          <p className="text-slate-500 font-medium text-sm mt-1">Real-time system intelligence</p>
+          <p className="text-slate-500 font-medium text-sm mt-1">Live Operations Status</p>
         </div>
         <div className="bg-white border border-slate-200 px-6 py-3 rounded-2xl shadow-sm text-right">
           <p className="text-2xl font-bold text-blue-600">{activeRides.length}</p>
@@ -75,7 +75,7 @@ export default function ActivitiesMonitor() {
 
         {activeRides.length === 0 && (
           <div className="bg-white border-2 border-dashed border-slate-200 rounded-3xl p-24 text-center">
-             <p className="text-slate-400 font-medium italic">Scanning for ride activities...</p>
+             <p className="text-slate-400 font-medium italic">Scanning for live activities...</p>
           </div>
         )}
       </div>
