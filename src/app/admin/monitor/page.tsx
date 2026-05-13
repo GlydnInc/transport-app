@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase-clients';
+import { createClient } from '@/lib/supabase-client';
 
 export default function AdminWarRoom() {
   const [activeRides, setActiveRides] = useState<any[]>([]);
