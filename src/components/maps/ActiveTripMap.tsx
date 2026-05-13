@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase-clients';
+import { createClient } from '@/lib/supabase-client';
 
 interface MapProps {
   bookingId: string;

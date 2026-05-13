@@ -1,5 +1,5 @@
 // src/lib/booking-engine.ts
-import { createClient } from '@/lib/supabase-clients';
+import { createClient } from '@/lib/supabase-client';
 import {
   getPricingConfig,
   calculateFare,
