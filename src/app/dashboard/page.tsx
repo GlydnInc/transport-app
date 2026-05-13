@@ -55,6 +55,8 @@ import {
   generateICSContent, downloadICSFile, generateCalendarUrl, buildCalendarParams,
 } from "@/lib/calendar";
 
+export const dynamic = 'force-dynamic';
+
 // ─── Types ───────────────────────────────────
 
 type Tab = "BOOK" | "TRIPS" | "CLIQUE" | "SAFETY" | "COMMS" | "MORE";

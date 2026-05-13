@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { getBookingQuote, initiateBooking, type BookingQuote } from '@/lib/booking-engine';
 import { NotificationBell } from '@/components/dashboard/NotificationBell';
 import { ActiveTripMap } from '@/components/maps/ActiveTripMap';
+
 export const dynamic = 'force-dynamic';
 
 export default function BookingPage() {

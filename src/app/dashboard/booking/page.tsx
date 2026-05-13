@@ -12,6 +12,8 @@ import {
 } from '@/lib/fintech-engine';
 import { getKYCStatus, type KYCStatus } from '@/lib/kyc';
 
+export const dynamic = 'force-dynamic';
+
 // ---------------------------------------------------------------------------
 interface BookingFormState {
   tripType: TripType;
