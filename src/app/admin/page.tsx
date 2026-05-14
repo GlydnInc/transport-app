@@ -1,46 +1,26 @@
 "use client";
 
-import React, {
-  useState,
-  useCallback,
-  useMemo,
-  useRef,
-  useEffect,
-} from "react";
+import React, { useState, useMemo } from "react";
 
-// ─────────────────────────────────────────────────────────────
-// TYPES & INTERFACES
-// ─────────────────────────────────────────────────────────────
+// ─── IMPORT FROM SHARED FILES ───
+import { 
+  Role, 
+  UserStatus, 
+  UserType, 
+  LoyaltyClass, 
+  TierTarget, 
+  TelemetrySeverity, 
+  TelemetryLog, 
+  AdminSession
+} from "@/types";
 
-type Role = "SUPER_ADMIN" | "ADMIN" | "SUPPORT" | "VIEWER";
-type UserStatus = "ACTIVE" | "SUSPENDED" | "PENDING" | "BANNED" | "OFFLINE";
-type UserType = "PASSENGER" | "DRIVER" | "OPERATOR" | "STAFF";
-type TaskState =
-  | "TODO"
-  | "IN_PROGRESS"
-  | "BLOCKED"
-  | "COMPLETED"
-  | "CANCELLED";
-type LoyaltyClass =
-  | "BRONZE"
-  | "SILVER"
-  | "GOLD"
-  | "DIAMOND"
-  | "PLATINUM";
-type TierTarget = LoyaltyClass | "ALL";
-type ReminderWindow = "7_DAY" | "3_DAY" | "12_HOUR";
-type DriverBadge = "ELITE" | "TRUSTED" | "STANDARD" | "PROBATION";
-type TelemetrySeverity = "INFO" | "WARN" | "ERROR" | "CRITICAL";
+import { formatPence, canAccessLoyalty } from "@/lib/utils";
+
+// ─── INTERNAL ADMIN-ONLY TYPES ───
+type TaskState = "TODO" | "IN_PROGRESS" | "BLOCKED" | "COMPLETED" | "CANCELLED";
 type ChatStatus = "OPEN" | "RESOLVED" | "ESCALATED" | "WAITING";
-
-interface TelemetryLog {
-  id: string;
-  timestamp: string;
-  severity: TelemetrySeverity;
-  event: string;
-  userId?: string;
-  meta?: Record<string, unknown>;
-}
+type DriverBadge = "ELITE" | "TRUSTED" | "STANDARD" | "PROBATION";
+type ReminderWindow = "7_DAY" | "3_DAY" | "12_HOUR";
 
 interface Task {
   id: string;
@@ -60,37 +40,6 @@ interface ChatThread {
   lastMessage: string;
   lastActivity: string;
   assignedAgent?: string;
-}
-
-interface DriverMeta {
-  averageRating: number;          // 1.00 – 5.00
-  totalTrips: number;
-  feedbackItems: {
-    positive: number;
-    negative: number;
-    neutral: number;
-  };
-  badge: DriverBadge;             // computed
-  vehicleClass: "BUS" | "CAR";
-  licenceVerified: boolean;
-}
-
-interface PlatformUser {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  role: Role;
-  type: UserType;
-  status: UserStatus;
-  loyaltyClass: LoyaltyClass;
-  loyaltyPoints: number;
-  walletBalancePence: number;
-  region: string;
-  joinedAt: string;
-  lastSeen: string;
-  kycVerified: boolean;
-  driverMeta?: DriverMeta;        // present only when type === 'DRIVER'
 }
 
 interface LoyaltyPerk {
@@ -118,34 +67,51 @@ interface RetentionTemplate {
   lastEdited: string;
 }
 
-interface AdminSession {
-  userId: string;
+interface DriverMeta {
+  averageRating: number;
+  totalTrips: number;
+  feedbackItems: { positive: number; negative: number; neutral: number };
+  badge: DriverBadge;
+  vehicleClass: "BUS" | "CAR";
+  licenceVerified: boolean;
+}
+
+interface PlatformUser {
+  id: string;
   name: string;
+  email: string;
+  phone: string;
   role: Role;
+  type: UserType;
+  status: UserStatus;
+  loyaltyClass: LoyaltyClass;
+  loyaltyPoints: number;
+  walletBalancePence: number;
   region: string;
-  token: string;
+  joinedAt: string;
+  lastSeen: string;
+  kycVerified: boolean;
+  driverMeta?: DriverMeta;
 }
 
 // ─────────────────────────────────────────────────────────────
-// MOCK DATA
+// DATA CONSTANTS & HELPERS
 // ─────────────────────────────────────────────────────────────
 
+const TIER_ORDER: LoyaltyClass[] = ["BRONZE", "SILVER", "GOLD", "DIAMOND", "PLATINUM"];
+
 const SESSION: AdminSession = {
-  userId: "adm-001",
+  id: "adm-001",
   name: "Adaeze Okonkwo",
   role: "SUPER_ADMIN",
   region: "NG-LA",
-  token: "eyJhbGciOiJIUzI1NiJ9.mock",
 };
 
 function computeDriverBadge(meta: Omit<DriverMeta, "badge">): DriverBadge {
   const { averageRating, feedbackItems } = meta;
-  const negRatio =
-    feedbackItems.negative /
-    Math.max(
-      feedbackItems.positive + feedbackItems.negative + feedbackItems.neutral,
-      1
-    );
+  const total = feedbackItems.positive + feedbackItems.negative + feedbackItems.neutral;
+  const negRatio = feedbackItems.negative / Math.max(total, 1);
+  
   if (averageRating >= 4.7 && negRatio < 0.05) return "ELITE";
   if (averageRating >= 4.2 && negRatio < 0.12) return "TRUSTED";
   if (averageRating >= 3.5) return "STANDARD";
@@ -220,109 +186,11 @@ const INITIAL_USERS: PlatformUser[] = [
       averageRating: 4.85,
       totalTrips: 1243,
       feedbackItems: { positive: 1180, negative: 22, neutral: 41 },
-      badge: computeDriverBadge({
-        averageRating: 4.85,
-        totalTrips: 1243,
-        feedbackItems: { positive: 1180, negative: 22, neutral: 41 },
-        vehicleClass: "CAR",
-        licenceVerified: true,
-      }),
+      badge: "ELITE",
       vehicleClass: "CAR",
       licenceVerified: true,
     },
-  },
-  {
-    id: "usr-005",
-    name: "Yetunde Abiodun",
-    email: "y.abiodun@drivers.glydn.ng",
-    phone: "+2348077654321",
-    role: "VIEWER",
-    type: "DRIVER",
-    status: "ACTIVE",
-    loyaltyClass: "BRONZE",
-    loyaltyPoints: 210,
-    walletBalancePence: 89000,
-    region: "NG-LA",
-    joinedAt: "2024-09-01",
-    lastSeen: "2025-05-12T05:15:00Z",
-    kycVerified: true,
-    driverMeta: {
-      averageRating: 3.4,
-      totalTrips: 87,
-      feedbackItems: { positive: 54, negative: 18, neutral: 15 },
-      badge: computeDriverBadge({
-        averageRating: 3.4,
-        totalTrips: 87,
-        feedbackItems: { positive: 54, negative: 18, neutral: 15 },
-        vehicleClass: "BUS",
-        licenceVerified: true,
-      }),
-      vehicleClass: "BUS",
-      licenceVerified: true,
-    },
-  },
-  {
-    id: "usr-006",
-    name: "Biodun Salami",
-    email: "b.salami@riders.glydn.ng",
-    phone: "+2348099887766",
-    role: "VIEWER",
-    type: "PASSENGER",
-    status: "SUSPENDED",
-    loyaltyClass: "BRONZE",
-    loyaltyPoints: 45,
-    walletBalancePence: 5000,
-    region: "NG-KN",
-    joinedAt: "2024-01-22",
-    lastSeen: "2025-04-20T13:00:00Z",
-    kycVerified: false,
-  },
-  {
-    id: "usr-007",
-    name: "Ngozi Ike",
-    email: "n.ike@drivers.glydn.ng",
-    phone: "+2348011223344",
-    role: "VIEWER",
-    type: "DRIVER",
-    status: "ACTIVE",
-    loyaltyClass: "DIAMOND",
-    loyaltyPoints: 7800,
-    walletBalancePence: 610000,
-    region: "NG-LA",
-    joinedAt: "2022-05-14",
-    lastSeen: "2025-05-12T04:00:00Z",
-    kycVerified: true,
-    driverMeta: {
-      averageRating: 4.6,
-      totalTrips: 2890,
-      feedbackItems: { positive: 2700, negative: 90, neutral: 100 },
-      badge: computeDriverBadge({
-        averageRating: 4.6,
-        totalTrips: 2890,
-        feedbackItems: { positive: 2700, negative: 90, neutral: 100 },
-        vehicleClass: "BUS",
-        licenceVerified: true,
-      }),
-      vehicleClass: "BUS",
-      licenceVerified: true,
-    },
-  },
-  {
-    id: "usr-008",
-    name: "Suleiman Musa",
-    email: "s.musa@riders.glydn.ng",
-    phone: "+2348055998877",
-    role: "SUPPORT",
-    type: "PASSENGER",
-    status: "ACTIVE",
-    loyaltyClass: "SILVER",
-    loyaltyPoints: 1450,
-    walletBalancePence: 200000,
-    region: "NG-KN",
-    joinedAt: "2023-08-30",
-    lastSeen: "2025-05-10T18:30:00Z",
-    kycVerified: true,
-  },
+  }
 ];
 
 const INITIAL_TASKS: Task[] = [
