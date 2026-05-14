@@ -495,10 +495,6 @@ function relativeTime(iso: string): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-function canAccessLoyalty(role: Role): boolean {
-  return role === "SUPER_ADMIN" || role === "ADMIN";
-}
-
 // ─────────────────────────────────────────────────────────────
 // SUB-COMPONENTS
 // ─────────────────────────────────────────────────────────────
