@@ -148,7 +148,7 @@ const METRES_PER_DEGREE_LAT = 111_320;
  */
 export function haversineDistanceKm(a: Coordinates, b: Coordinates): number {
   const R = 6371; // Earth radius in km
-  const dLat = toRad(b.lat - a.lat);
+  if (!a?.lat || !b?.lat || !a?.lng || !b?.lng) return 0;
   const dLng = toRad(b.lng - a.lng);
   const sinDLat = Math.sin(dLat / 2);
   const sinDLng = Math.sin(dLng / 2);
@@ -252,7 +252,7 @@ export function calculateETA(request: ETARequest): ETAResult {
   // Full path: origin → stop[0] → stop[1] → ... → destination
   const waypoints: Coordinates[] = [
     origin,
-    ...stops.map((s) =>
+    ...(stops || []).map((s) => ...
       s.type === "BUS_STOP"
         ? s.busStop!.coordinates
         : s.streetPickup!.coordinates
