@@ -66,7 +66,7 @@ export interface FareBreakdown {
   // Deductions retained by platform (not charged to rider)
   app_fee_pence:            number;   // 15% of subtotal
   maintenance_fee_pence:    number;   // 3% of subtotal
-  daily_lease_pence:        number;   // ₦15,000 if first transaction of calendar day
+  daily_lease_pence:        number;   // ₦22,000 if first transaction of calendar day
 
   // Surcharges added on top for rider
   booking_fee_pence:        number;   // 5% of subtotal
