@@ -250,11 +250,12 @@ export function formatDuration(minutes: number): string {
   return h === 0 ? `${m}m` : `${h}h ${m}m`;
 }
 
-export async function fetchLiveTraffic(): Promise<TrafficLevel> {
-  const levels: TrafficLevel[] = ["FREE", "MODERATE", "HEAVY"];
-  return levels[Math.floor(Math.random() * levels.length)];
-}
-
-export async function fetchWeatherCondition(): Promise<WeatherCondition> {
-  return "CLEAR";
-}
+const waypoints: Coordinates[] = [
+    origin,
+    ...(stops || []).map((s) =>
+      s.type === "BUS_STOP"
+        ? s.busStop!.coordinates
+        : s.streetPickup!.coordinates
+    ),
+    destination,
+  ];
