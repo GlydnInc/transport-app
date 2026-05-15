@@ -1,9 +1,8 @@
 // src/lib/fintech-engine.ts
 import { createClient } from '@/lib/supabase-client';
-import { createHmac } from 'crypto';
 
 // ============================================================
-// TYPES - Harmonized to prevent UI breakage
+// TYPES
 // ============================================================
 export type TripClass = 'economy' | 'business' | 'first_class' | 'premium' | 'cargo';
 
@@ -30,11 +29,10 @@ export interface FareBreakdown {
   currency: string;
 }
 
-// ... [Keep all interfaces from Claude's new code here] ...
+// ============================================================
+// PRICING ENGINE
+// ============================================================
 
-// ============================================================
-// PRICING ENGINE - Optimized for Lagos Traffic Logic
-// ============================================================
 export async function getPricingConfig(
   tripClass: TripClass,
   region: string = 'Lagos'
@@ -49,7 +47,6 @@ export async function getPricingConfig(
     .single();
 
   if (error || !data) {
-    // Default Fallbacks for Launch (Naira)
     const fallbacks: Record<TripClass, PricingConfig> = {
       economy: { base_fare: 500, per_km_rate: 120, per_min_rate: 20, service_fee_pct: 5, tax_pct: 7.5, glydn_commission_pct: 12, surge_multiplier: 1 },
       business: { base_fare: 1200, per_km_rate: 250, per_min_rate: 40, service_fee_pct: 5, tax_pct: 7.5, glydn_commission_pct: 12, surge_multiplier: 1 },
@@ -62,4 +59,88 @@ export async function getPricingConfig(
   return data;
 }
 
-// ... [Insert all functions from Claude's code: calculateFare, checkWallet, initiateKoraPayment, etc.] ...
+/**
+ * CALCULATE FARE
+ * Main calculation logic to satisfy terminal build
+ */
+export async function calculateFare(
+  distanceKm: number,
+  durationMins: number,
+  tripClass: TripClass = 'economy'
+): Promise<FareBreakdown> {
+  const config = await getPricingConfig(tripClass);
+  
+  const base_fare = config.base_fare;
+  const distance_fare = distanceKm * config.per_km_rate;
+  const time_fare = durationMins * config.per_min_rate;
+  const subtotal = (base_fare + distance_fare + time_fare) * config.surge_multiplier;
+  
+  const service_fee = subtotal * (config.service_fee_pct / 100);
+  const tax_amount = subtotal * (config.tax_pct / 100);
+  const total_fare = subtotal + service_fee + tax_amount;
+  
+  const glydn_commission = total_fare * (config.glydn_commission_pct / 100);
+
+  return {
+    base_fare,
+    distance_fare,
+    time_fare,
+    service_fee,
+    tax_amount,
+    total_fare: Math.round(total_fare),
+    escrow_amount: Math.round(total_fare),
+    glydn_commission: Math.round(glydn_commission),
+    driver_payout: Math.round(total_fare - glydn_commission),
+    currency: 'NGN'
+  };
+}
+
+// ============================================================
+// WALLET OPERATIONS
+// ============================================================
+
+/**
+ * CHECK WALLET
+ * Ensures the rider has enough funds before a booking is confirmed
+ */
+export async function checkWallet(userId: string, requiredAmount: number): Promise<boolean> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('wallets')
+    .select('balance')
+    .eq('user_id', userId)
+    .single();
+
+  if (error || !data) return false;
+  return data.balance >= requiredAmount;
+}
+
+/**
+ * INITIALIZE WALLET
+ * Creates a new wallet record for a new user
+ */
+export async function initializeWallet(userId: string): Promise<void> {
+  const supabase = createClient();
+  await supabase.from('wallets').insert([{ user_id: userId, balance: 0 }]);
+}
+
+/**
+ * UPDATE WALLET BALANCE
+ * Adjusts balance for payments, payouts, or top-ups
+ */
+export async function updateWalletBalance(userId: string, amount: number): Promise<void> {
+  const supabase = createClient();
+  const { data: wallet } = await supabase
+    .from('wallets')
+    .select('balance')
+    .eq('user_id', userId)
+    .single();
+
+  if (wallet) {
+    const newBalance = wallet.balance + amount;
+    await supabase
+      .from('wallets')
+      .update({ balance: newBalance })
+      .eq('user_id', userId);
+  }
+}

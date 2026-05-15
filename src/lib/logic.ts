@@ -170,6 +170,7 @@ export function calculateETA(request: ETARequest): ETAResult {
     if (invalid) throw new Error("LINEAR routes only allow BUS_STOP waypoints.");
   }
 
+  // Waypoints built inside function scope
   const waypoints: Coordinates[] = [
     origin,
     ...(stops || []).map((s) =>
@@ -240,6 +241,10 @@ export function calculateETA(request: ETARequest): ETAResult {
   };
 }
 
+// ─────────────────────────────────────────────
+// UTILITY: FORMATTING
+// ─────────────────────────────────────────────
+
 export function formatETA(isoString: string): string {
   return new Date(isoString).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
@@ -249,13 +254,3 @@ export function formatDuration(minutes: number): string {
   const m = Math.round(minutes % 60);
   return h === 0 ? `${m}m` : `${h}h ${m}m`;
 }
-
-const waypoints: Coordinates[] = [
-    origin,
-    ...(stops || []).map((s) =>
-      s.type === "BUS_STOP"
-        ? s.busStop!.coordinates
-        : s.streetPickup!.coordinates
-    ),
-    destination,
-  ];

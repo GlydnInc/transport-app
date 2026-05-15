@@ -463,14 +463,6 @@ const CHAT_STATUS_META: Record<ChatStatus, { color: string; bg: string }> = {
   WAITING:   { color: "#92400e", bg: "#fef3c7" },
 };
 
-const TIER_ORDER: LoyaltyClass[] = [
-  "BRONZE",
-  "SILVER",
-  "GOLD",
-  "DIAMOND",
-  "PLATINUM",
-];
-
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(diff / 60000);
