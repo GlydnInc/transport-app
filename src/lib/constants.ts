@@ -15,7 +15,7 @@ export const koboToNaira = (k: number) => k / KOBO_PER_NAIRA;
 // ── Platform deduction rates (applied to driver gross, not charged to rider) ─
 export const APP_FEE_RATE         = 0.15;   // 15%
 export const MAINTENANCE_FEE_RATE = 0.03;   // 3%
-export const DAILY_LEASE_KOBO     = nairaToKobo(15_000);  // ₦15,000
+export const DAILY_LEASE_KOBO      = nairaToKobo(22_000);  // ₦22,000
 
 // ── Rider surcharges (added on top of subtotal) ──────────────────────────────
 export const BOOKING_FEE_RATE     = 0.05;   // 5% of subtotal
