@@ -471,21 +471,6 @@ const TIER_ORDER: LoyaltyClass[] = [
   "PLATINUM",
 ];
 
-function formatPence(pence: number, currency = "NGN"): string {
-  const symbol: Record<string, string> = {
-    NGN: "₦",
-    GBP: "£",
-    USD: "$",
-    GHS: "₵",
-    KES: "KSh",
-  };
-  const major = pence / 100;
-  return `${symbol[currency] ?? ""}${major.toLocaleString("en-NG", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(diff / 60000);
