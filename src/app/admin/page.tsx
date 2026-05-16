@@ -1,269 +1,245 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import GlydnLogo from "@/components/GlydnLogo";
+import { computeFare } from "@/lib/pricingEngine";
 
 export default function AdminCRMWorkspace() {
   const [isDarkMode, setIsDarkMode] = useState(true);
-  // Master operational switch: "ADMIN" or "CRM"
   const [systemMode, setSystemMode] = useState<"ADMIN" | "CRM">("ADMIN");
-  
-  // Sub-navigation tabs for granular control
-  const [adminTab, setAdminTab] = useState<"DRIVERS" | "PRICING" | "LEASES">("DRIVERS");
-  const [crmTab, setCrmTab] = useState<"SUPPORT" | "STAFF" | "LEVY">("SUPPORT");
+  const [adminTab, setAdminTab] = useState<"PRICING_FEES" | "INDIVIDUALS" | "SIMULATOR">("PRICING_FEES");
+
+  // --- SYSTEM GLOBAL CONTROLS (IN NAIRA) ---
+  const [globalBaseFare, setGlobalBaseFare] = useState(1500);
+  const [globalCommission, setGlobalCommission] = useState(14.5);
+  const [stationaryMinutes, setStationaryMinutes] = useState(5);
+  const [lagosRifLevy, setLagosRifLevy] = useState(400);
+
+  // --- INDIVIDUAL DRIVER VEHICLE SPECIFIC ARRANGEMENTS ---
+  const [drivers, setDrivers] = useState([
+    { id: "GLY-DRV-01", name: "Babatunde A.", vehicle: "Toyota Camry (Petrol)", dailyLease: 22000, commissionOverride: 14.5 },
+    { id: "GLY-DRV-02", name: "Chidi O.", vehicle: "Hyundai Ioniq (Hybrid)", dailyLease: 26500, commissionOverride: 13.0 },
+    { id: "GLY-DRV-03", name: "Funmi K.", vehicle: "BYD Atto 3 (Full EV)", dailyLease: 31000, commissionOverride: 12.5 }
+  ]);
+
+  // --- INDIVIDUAL RIDER DISCOUNTS ---
+  const [riders, setRiders] = useState([
+    { id: "GLY-RDR-88", name: "Alhaji Musa", tier: "Corporate VIP", baseFareDiscount: 15 },
+    { id: "GLY-RDR-12", name: "Efe J.", tier: "Standard User", baseFareDiscount: 0 }
+  ]);
+
+  // --- INTERACTIVE ENGINE SIMULATOR TARGETS ---
+  const [selectedDriverId, setSelectedDriverId] = useState("GLY-DRV-01");
+  const [selectedRiderId, setSelectedRiderId] = useState("GLY-RDR-12");
+  const [testDistanceKm, setTestDistanceKm] = useState(12);
+  const [testStationaryMins, setTestStationaryMins] = useState(8);
+  const [simulatedOutput, setSimulatedOutput] = useState<any>(null);
+
+  // Trigger structural recalculation calculation cascades across the interface
+  useEffect(() => {
+    const driverObj = drivers.find(d => d.id === selectedDriverId) || drivers[0];
+    const riderObj = riders.find(r => r.id === selectedRiderId) || riders[0];
+
+    try {
+      const calculations = computeFare({
+        ride_class: "CLASSIC" as any,
+        trip_type: "EXCLUSIVE" as any,
+        vehicle_model: "SEDAN" as any,
+        total_columns: 3,
+        seats_per_column: 2,
+        seat_count: 1,
+        distance_m: testDistanceKm * 1000,
+        duration_s: testDistanceKm * 110, // approximate mapping time matrix
+        surge_multiplier: 1.0,
+        stationary_minutes: testStationaryMins,
+        is_first_trip_of_day: true,
+        admin_overrides: {
+          custom_base_fare_kobo: globalBaseFare * 100,
+          custom_commission_rate: driverObj.commissionOverride / 100,
+          custom_daily_lease_kobo: driverObj.dailyLease * 100,
+          custom_rif_levy_kobo: lagosRifLevy * 100,
+          custom_rider_discount_pct: riderObj.baseFareDiscount,
+          custom_stationary_threshold_min: stationaryMinutes
+        }
+      });
+      setSimulatedOutput(calculations);
+    } catch (e) {
+      console.error(e);
+    }
+  }, [globalBaseFare, globalCommission, stationaryMinutes, lagosRifLevy, drivers, riders, selectedDriverId, selectedRiderId, testDistanceKm, testStationaryMins]);
 
   return (
     <div className={`min-h-screen font-sans antialiased flex flex-col transition-colors duration-200 ${isDarkMode ? 'bg-glydn-obsidian-950 text-slate-100' : 'bg-slate-50 text-slate-950'}`}>
       
-      {/* ================= HEADER LAYER ================= */}
-      <header className={`w-full h-20 border-b z-40 sticky top-0 transition-colors duration-200 ${isDarkMode ? 'bg-glydn-obsidian-950 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
+      {/* HEADER UTILITIES */}
+      <header className={`w-full h-20 border-b z-40 sticky top-0 ${isDarkMode ? 'bg-glydn-obsidian-950 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
         <div className="max-w-7xl mx-auto px-6 h-full flex items-center justify-between">
-          
-          {/* Clickable Wordmark Logo (Strictly links back to /admin homepage) */}
-          <Link href="/admin" className="cursor-pointer inline-block">
+          <Link href="/admin" className="inline-block cursor-pointer">
             <GlydnLogo isDarkMode={isDarkMode} />
           </Link>
           
-          {/* CENTER SUBLIME WORKSPACE MODE SWITCHER */}
           <div className={`flex p-1 border font-mono text-xs font-bold tracking-wider ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
-            <button 
-              onClick={() => setSystemMode("ADMIN")}
-              className={`px-4 py-2 transition-all ${systemMode === "ADMIN" ? (isDarkMode ? "bg-white text-slate-950" : "bg-slate-950 text-white") : "text-slate-400 hover:text-slate-300"}`}
-            >
-              ADMIN SYSTEM
+            <button onClick={() => setSystemMode("ADMIN")} className={`px-4 py-2 ${systemMode === "ADMIN" ? (isDarkMode ? "bg-white text-slate-950" : "bg-slate-950 text-white") : "text-slate-400"}`}>
+              ADMIN ENGINE
             </button>
-            <button 
-              onClick={() => setSystemMode("CRM")}
-              className={`px-4 py-2 transition-all ${systemMode === "CRM" ? (isDarkMode ? "bg-white text-slate-950" : "bg-slate-950 text-white") : "text-slate-400 hover:text-slate-300"}`}
-            >
+            <button onClick={() => setSystemMode("CRM")} className={`px-4 py-2 ${systemMode === "CRM" ? (isDarkMode ? "bg-white text-slate-950" : "bg-slate-950 text-white") : "text-slate-400"}`}>
               CRM OPERATOR
             </button>
           </div>
           
-          {/* UTILITIES RIGHT SIDE */}
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={() => setIsDarkMode(!isDarkMode)} 
-              className={`p-2.5 border transition-all ${isDarkMode ? 'border-slate-800 bg-slate-900 text-slate-300' : 'border-slate-200 bg-white text-slate-700 shadow-xs'}`}
-              aria-label="Toggle Theme"
-            >
-              {isDarkMode ? (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="5" /><path strokeLinecap="round" d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>
-              ) : (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
-              )}
-            </button>
-            <div className={`hidden md:block px-3 py-1.5 font-mono text-[9px] font-bold tracking-widest border uppercase rounded-none ${isDarkMode ? 'bg-slate-900/50 border-emerald-900 text-emerald-400' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
-              SECURE KERNEL LIVE
-            </div>
-          </div>
-
+          <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2.5 border border-slate-700 text-xs">
+            {isDarkMode ? "🌙" : "☀️"}
+          </button>
         </div>
       </header>
 
-      {/* ================= MAIN CONTENT HIERARCHY ================= */}
+      {/* WORKSPACE CONTENT BODY */}
       <main className="max-w-7xl w-full mx-auto px-6 py-10 flex-1">
         
-        {/* Dynamic Context Notice Banner */}
-        <div className={`mb-8 p-4 border font-mono text-xs flex justify-between items-center ${isDarkMode ? 'bg-slate-900/40 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-          <div className="flex items-center gap-3">
-            <span className={`w-2 h-2 rounded-full animate-pulse ${systemMode === "ADMIN" ? "bg-amber-500" : "bg-blue-500"}`}></span>
-            <span>CURRENT ECOSYSTEM: <strong className="uppercase tracking-wide">{systemMode} ARCHITECTURE</strong></span>
-          </div>
-          <span className="text-[10px] text-slate-400">LOG TIME: 2026-05 LOCAL ROUTE</span>
+        <div className="border-b dark:border-slate-900 border-slate-200 flex gap-6 font-mono text-xs uppercase tracking-widest mb-8">
+          <button onClick={() => setAdminTab("PRICING_FEES")} className={`pb-3 border-b-2 font-bold ${adminTab === "PRICING_FEES" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>
+            Global Rules
+          </button>
+          <button onClick={() => setAdminTab("INDIVIDUALS")} className={`pb-3 border-b-2 font-bold ${adminTab === "INDIVIDUALS" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>
+            Individual Overrides
+          </button>
+          <button onClick={() => setAdminTab("SIMULATOR")} className={`pb-3 border-b-2 font-bold ${adminTab === "SIMULATOR" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>
+            Live Engine Inspection
+          </button>
         </div>
 
-        {/* ================= MODE A: ADMIN ENGINE ================= */}
-        {systemMode === "ADMIN" && (
-          <div className="space-y-8 animate-fadeIn">
-            {/* Top Operational Metrics */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-                <div className="text-[10px] font-mono uppercase text-slate-400 tracking-wider">Driver Fleet Pool</div>
-                <div className="text-2xl font-black mt-1">1,482 Active</div>
-                <div className="text-[10px] text-emerald-400 font-mono mt-2">↑ 85% Trip Acceptance Met</div>
+        {/* ================= GLOBAL RULES TAB ================= */}
+        {adminTab === "PRICING_FEES" && (
+          <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
+            <h3 className="text-sm font-bold uppercase tracking-wider mb-6">System Global Master Variances</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 font-mono text-xs">
+              <div>
+                <label className="block text-slate-400 text-[10px] uppercase mb-1">Base Matrix Ride Fare (₦)</label>
+                <input type="number" value={globalBaseFare} onChange={(e) => setGlobalBaseFare(Number(e.target.value))} className="w-full p-3 bg-transparent border border-slate-700 font-bold" />
               </div>
-              <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-                <div className="text-[10px] font-mono uppercase text-slate-400 tracking-wider">Global App Commission</div>
-                <div className="text-2xl font-black mt-1">14.5% Baseline</div>
-                <div className="text-[10px] text-slate-400 font-mono mt-2">Dynamic Velocity Surcharge Active</div>
+              <div>
+                <label className="block text-slate-400 text-[10px] uppercase mb-1">Standard Commission Split (%)</label>
+                <input type="number" step="0.1" value={globalCommission} onChange={(e) => setGlobalCommission(Number(e.target.value))} className="w-full p-3 bg-transparent border border-slate-700 font-bold" />
               </div>
-              <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-                <div className="text-[10px] font-mono uppercase text-slate-400 tracking-wider">Asset Fleet Health</div>
-                <div className="text-2xl font-black mt-1">94.2% EV/Hybrid</div>
-                <div className="text-[10px] text-slate-400 font-mono mt-2">Lease Tracking Active</div>
+              <div>
+                <label className="block text-slate-400 text-[10px] uppercase mb-1">Traffic Trigger Sieve (Minutes)</label>
+                <input type="number" value={stationaryMinutes} onChange={(e) => setStationaryMinutes(Number(e.target.value))} className="w-full p-3 bg-transparent border border-slate-700 font-bold" />
               </div>
-            </div>
-
-            {/* Inner Admin Navigation Selector */}
-            <div className="border-b dark:border-slate-900 border-slate-200 flex gap-6 font-mono text-xs uppercase tracking-widest">
-              <button onClick={() => setAdminTab("DRIVERS")} className={`pb-3 border-b-2 font-bold transition-all ${adminTab === "DRIVERS" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>Ambassador Performance</button>
-              <button onClick={() => setAdminTab("PRICING")} className={`pb-3 border-b-2 font-bold transition-all ${adminTab === "PRICING" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>Fare & Velocity Rules</button>
-              <button onClick={() => setAdminTab("LEASES")} className={`pb-3 border-b-2 font-bold transition-all ${adminTab === "LEASES" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>Asset Lease Registry</button>
-            </div>
-
-            {/* Sub-Tab Panel Execution Viewports */}
-            <div className={`p-8 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-              {adminTab === "DRIVERS" && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider">High-Vetting Ambassador Gate</h3>
-                  <p className="text-xs text-slate-400 max-w-2xl font-mono">Enforcing criteria: Minimum rating 4.5★, trip acceptance threshold 85%. Automated flagging tracking loops enabled.</p>
-                  <div className="overflow-x-auto pt-4">
-                    <table className="w-full text-left font-mono text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400 text-[10px] tracking-wider uppercase">
-                          <th className="pb-2">Ambassador ID</th>
-                          <th className="pb-2">Acceptance Rate</th>
-                          <th className="pb-2">Vetting Status</th>
-                          <th className="pb-2">Action Profile</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/40">
-                        <tr>
-                          <td className="py-3 font-bold">GLY-2601</td>
-                          <td className="py-3 text-emerald-400">89.4%</td>
-                          <td className="py-3 text-slate-400">Fully Certified</td>
-                          <td className="py-3"><button className="underline text-xs">Inspect logs</button></td>
-                        </tr>
-                        <tr>
-                          <td className="py-3 font-bold">GLY-2649</td>
-                          <td className="py-3 text-rose-400">79.1%</td>
-                          <td className="py-3 font-bold text-amber-400">Flagged (Acceptance Low)</td>
-                          <td className="py-3"><button className="underline text-xs text-rose-400">Issue Notice</button></td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {adminTab === "PRICING" && (
-                <div className="space-y-6">
-                  <h3 className="text-sm font-bold uppercase tracking-wider">Core Fare Calculation Logic Parameters</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 font-mono text-xs">
-                    <div className="space-y-2 p-4 border border-dashed border-slate-800">
-                      <span className="block text-slate-400 font-bold uppercase text-[10px]">Stationary Surcharge Sieve</span>
-                      <p className="text-xs text-slate-300">If vehicle speed falls below 3 km/h for more than 5 minutes continuously, server triggers time-based wait invoicing rules automatically.</p>
-                    </div>
-                    <div className="space-y-2 p-4 border border-dashed border-slate-800">
-                      <span className="block text-slate-400 font-bold uppercase text-[10px]">App Commission Cap</span>
-                      <p className="text-xs text-slate-300">Hardlocked strictly between 13.00% and 15.00% max payout split parameter logic.</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {adminTab === "LEASES" && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider">Asset Lifecycle Infrastructure Tracking</h3>
-                  <p className="text-xs text-slate-400 font-mono">Continuous operational monitoring comparing high-efficiency hybrid structures against baseline petrol fleet fuel cost overhead indicators.</p>
-                  <div className="p-4 bg-slate-900/60 border border-slate-800 rounded-none text-xs font-mono text-slate-300">
-                    STATUS: EV Fleet Grid Cluster charging stations telemetry feed returning 100% operational uptime telemetry loop tags.
-                  </div>
-                </div>
-              )}
+              <div>
+                <label className="block text-slate-400 text-[10px] uppercase mb-1">Lagos Infrastructure Levy (₦)</label>
+                <input type="number" value={lagosRifLevy} onChange={(e) => setLagosRifLevy(Number(e.target.value))} className="w-full p-3 bg-transparent border border-slate-700 font-bold" />
+              </div>
             </div>
           </div>
         )}
 
-        {/* ================= MODE B: CRM STAFF OPERATIONS ================= */}
-        {systemMode === "CRM" && (
-          <div className="space-y-8 animate-fadeIn">
-            {/* Top CRM Performance Data Strips */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-                <div className="text-[10px] font-mono uppercase text-slate-400 tracking-wider">Active Staff Logs</div>
-                <div className="text-2xl font-black mt-1">42 Operators</div>
-                <div className="text-[10px] text-slate-400 font-mono mt-2">Lagos Central CRM Node Active</div>
-              </div>
-              <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-                <div className="text-[10px] font-mono uppercase text-slate-400 tracking-wider">Pending Support Queues</div>
-                <div className="text-2xl font-black mt-1">7 Requests Open</div>
-                <div className="text-[10px] text-emerald-400 font-mono mt-2">Response Speed: Optimal (&lt; 2m)</div>
-              </div>
-              <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-                <div className="text-[10px] font-mono uppercase text-slate-400 tracking-wider">Levy Compliance Invoicing</div>
-                <div className="text-2xl font-black mt-1">100% Reconciled</div>
-                <div className="text-[10px] text-slate-400 font-mono mt-2">Lagos RIF Registry Sync Enabled</div>
+        {/* ================= INDIVIDUAL OVERRIDES TAB ================= */}
+        {adminTab === "INDIVIDUALS" && (
+          <div className="space-y-8">
+            <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
+              <h4 className="text-xs font-bold uppercase tracking-wider mb-4">Driver Specific Vehicle Lease Customizations</h4>
+              <div className="space-y-4 font-mono text-xs">
+                {drivers.map((drv) => (
+                  <div key={drv.id} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center pb-4 border-b border-slate-800/50">
+                    <div><span className="font-bold">{drv.name}</span><br/><span className="text-[10px] text-slate-500">{drv.id}</span></div>
+                    <div className="text-slate-400">{drv.vehicle}</div>
+                    <div>
+                      <label className="block text-[9px] text-slate-500 uppercase">Daily Lease (₦)</label>
+                      <input type="number" value={drv.dailyLease} onChange={(e) => setDrivers(drivers.map(d => d.id === drv.id ? { ...d, dailyLease: Number(e.target.value) } : d))} className="p-1.5 bg-transparent border border-slate-700 w-full" />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] text-slate-500 uppercase">App Split (%)</label>
+                      <input type="number" step="0.1" value={drv.commissionOverride} onChange={(e) => setDrivers(drivers.map(d => d.id === drv.id ? { ...d, commissionOverride: Number(e.target.value) } : d))} className="p-1.5 bg-transparent border border-slate-700 w-full" />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* Inner CRM Sub-Navigation Selector */}
-            <div className="border-b dark:border-slate-900 border-slate-200 flex gap-6 font-mono text-xs uppercase tracking-widest">
-              <button onClick={() => setCrmTab("SUPPORT")} className={`pb-3 border-b-2 font-bold transition-all ${crmTab === "SUPPORT" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>Rider/Driver Support Core</button>
-              <button onClick={() => setCrmTab("STAFF")} className={`pb-3 border-b-2 font-bold transition-all ${crmTab === "STAFF" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>Staff Activity Monitoring</button>
-              <button onClick={() => setCrmTab("LEVY")} className={`pb-3 border-b-2 font-bold transition-all ${crmTab === "LEVY" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>Lagos RIF Levy Vault</button>
-            </div>
-
-            {/* Sub-Tab Panel Execution Viewports */}
-            <div className={`p-8 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
-              {crmTab === "SUPPORT" && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider">Live Interaction Desks</h3>
-                  <div className="border border-slate-800 rounded-none divide-y divide-slate-800 text-xs font-mono">
-                    <div className="p-4 flex justify-between items-center bg-slate-900/20">
-                      <div>
-                        <span className="text-rose-400 font-bold">[CRITICAL]</span> Ticket #9021 — Ride Telemetry Dispute
-                        <p className="text-[10px] text-slate-400 mt-1">Assigned to Operator ID: Staff-40</p>
-                      </div>
-                      <button className="px-3 py-1.5 border border-slate-700 hover:border-white text-[11px] uppercase tracking-wider">Interact</button>
-                    </div>
-                    <div className="p-4 flex justify-between items-center">
-                      <div>
-                        <span className="text-slate-400 font-bold">[INQUIRY]</span> Ticket #9022 — Ambassador Wardrobe Request
-                        <p className="text-[10px] text-slate-400 mt-1">Assigned to Operator ID: Staff-12</p>
-                      </div>
-                      <button className="px-3 py-1.5 border border-slate-700 hover:border-white text-[11px] uppercase tracking-wider">Interact</button>
+            <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
+              <h4 className="text-xs font-bold uppercase tracking-wider mb-4">Rider Segment Specific Discounts</h4>
+              <div className="space-y-4 font-mono text-xs">
+                {riders.map((rdr) => (
+                  <div key={rdr.id} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center pb-4 border-b border-slate-800/50">
+                    <div><span className="font-bold">{rdr.name}</span></div>
+                    <div className="text-slate-400">{rdr.tier}</div>
+                    <div>
+                      <label className="block text-[9px] text-slate-500 uppercase">Trip Fare Deduct Discount (%)</label>
+                      <input type="number" value={rdr.baseFareDiscount} onChange={(e) => setRiders(riders.map(r => r.id === rdr.id ? { ...r, baseFareDiscount: Number(e.target.value) } : r))} className="p-1.5 bg-transparent border border-slate-700 w-full" />
                     </div>
                   </div>
-                </div>
-              )}
-
-              {crmTab === "STAFF" && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider">Real-time Operator Audit Feed</h3>
-                  <p className="text-xs text-slate-400 font-mono">Every parameter tweak, ticket override, and account clearance record is securely indexed below to verify pristine compliance logs.</p>
-                  <div className="p-4 border border-dashed border-slate-800 font-mono text-[11px] text-slate-400 space-y-1.5">
-                    <div>[11:04:12] Operator Staff-12 approved guarantor records for Ambassador Candidate GLY-311.</div>
-                    <div>[09:45:50] Operator Staff-40 manually dispatched dynamic detour path routing to clear structural cluster backup.</div>
-                  </div>
-                </div>
-              )}
-
-              {crmTab === "LEVY" && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider">Lagos State Road Infrastructure Fund Registry</h3>
-                  <p className="text-xs text-slate-400 font-mono">Automated micro-transaction ledger reporting unified road levy remittances directly to government partner endpoints.</p>
-                  <div className="p-4 border border-slate-800 text-xs font-mono bg-slate-900/30">
-                    <div className="flex justify-between border-b border-slate-800 pb-2 mb-2 text-slate-400 uppercase text-[10px]">
-                      <span>Reporting Batch Node</span>
-                      <span>Remittance Pool</span>
-                      <span>Sync Status</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Batch_May_2026_01</span>
-                      <span className="font-bold">Fully Cleared</span>
-                      <span className="text-emerald-400">✓ Automated Ledger In Sync</span>
-                    </div>
-                  </div>
-                </div>
-              )}
+                ))}
+              </div>
             </div>
           </div>
         )}
+
+        {/* ================= LIVE ENGINE INSPECTION SIMULATOR ================= */}
+        {adminTab === "SIMULATOR" && simulatedOutput && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className={`lg:col-span-5 p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
+              <h4 className="text-xs font-bold uppercase tracking-wider mb-4">Interactive Controls</h4>
+              <div className="space-y-4 font-mono text-xs">
+                <div>
+                  <label className="block text-slate-400 mb-1">Target Ambassador</label>
+                  <select value={selectedDriverId} onChange={(e) => setSelectedDriverId(e.target.value)} className="w-full p-2.5 bg-slate-900 border border-slate-700 text-white">
+                    {drivers.map(d => <option key={d.id} value={d.id}>{d.name} ({d.vehicle})</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">Target Account Rider</label>
+                  <select value={selectedRiderId} onChange={(e) => setSelectedRiderId(e.target.value)} className="w-full p-2.5 bg-slate-900 border border-slate-700 text-white">
+                    {riders.map(r => <option key={r.id} value={r.id}>{r.name} ({r.tier})</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">Trip Distance Matrix (Km)</label>
+                  <input type="number" value={testDistanceKm} onChange={(e) => setTestDistanceKm(Number(e.target.value))} className="w-full p-2 bg-transparent border border-slate-700 font-bold" />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">Stationary Gridlock Time (Minutes)</label>
+                  <input type="number" value={testStationaryMins} onChange={(e) => setTestStationaryMins(Number(e.target.value))} className="w-full p-2 bg-transparent border border-slate-700 font-bold" />
+                </div>
+              </div>
+            </div>
+
+            <div className={`lg:col-span-7 p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
+              <h4 className="text-xs font-bold uppercase tracking-wider mb-4">Algorithmic Calculations Split Readout (Kobo-toInt Stream)</h4>
+              <div className="space-y-3 font-mono text-xs">
+                <div className="flex justify-between border-b border-slate-800 pb-1.5">
+                  <span className="text-slate-400">Rider Invoice Total:</span>
+                  <span className="font-bold text-sm text-emerald-400">₦{(simulatedOutput.total_rider_pence / 100).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between border-b border-slate-800 pb-1.5">
+                  <span className="text-slate-400">Computed Base Component:</span>
+                  <span>₦{(simulatedOutput.base_fare_pence / 100).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between border-b border-slate-800 pb-1.5">
+                  <span className="text-slate-400">Lagos State RIF Remittance Levy:</span>
+                  <span>₦{(simulatedOutput.rif_levy_pence / 100).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between border-b border-slate-800 pb-1.5">
+                  <span className="text-slate-400">Collected Vehicle Lease Contribution:</span>
+                  <span>₦{(simulatedOutput.daily_lease_pence / 100).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between border-b border-slate-800 pb-1.5">
+                  <span className="text-slate-400">Driver Final Take-Home (Net Wallet):</span>
+                  <span className="font-bold text-amber-400">₦{(simulatedOutput.driver_net_pence / 100).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Platform Corporate Retention:</span>
+                  <span className="font-bold text-blue-400">₦{(simulatedOutput.platform_net_pence / 100).toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
       </main>
 
-      {/* ================= FOOTER LAYER ================= */}
-      <footer className={`border-t mt-auto transition-colors duration-200 ${isDarkMode ? 'bg-glydn-obsidian-950 border-slate-900 text-slate-500' : 'bg-white border-slate-200 text-slate-600 shadow-inner'}`}>
-        <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] font-mono tracking-wider uppercase">
-          <div>© 2026 GLYDN CORE CONTROL NETWORK. ALL RIGHTS RESERVED SEPARATELY.</div>
-          <div className="flex gap-6 font-bold">
-            <Link href="/" className="hover:text-slate-950 dark:hover:text-white transition">Landing Workspace</Link>
-            <Link href="/dashboard" className="hover:text-slate-950 dark:hover:text-white transition">Rider Console</Link>
-            <Link href="/driver" className="hover:text-slate-950 dark:hover:text-white transition">Driver Console</Link>
-          </div>
-        </div>
+      <footer className="p-6 border-t dark:border-slate-900 text-center text-[10px] font-mono text-slate-500 uppercase tracking-widest">
+        © 2026 GLYDN CONTROL NETWORK. SYSTEM LIVE.
       </footer>
 
     </div>
