@@ -1,11 +1,10 @@
-// src/app/booking/page.tsx
 'use client';
-import { useState } from 'react';
-import { getBookingQuote, initiateBooking, type BookingQuote } from '@/lib/booking-engine';
-import { NotificationBell } from '@/components/dashboard/NotificationBell';
-import { ActiveTripMap } from '@/components/maps/ActiveTripMap';
+import { useState } from "react";
+import { getBookingQuote, initiateBooking, type BookingQuote, type BookingRequest } from "@/lib/booking-engine";
+import { NotificationBell } from "@/components/dashboard/NotificationBell";
+import ActiveTripMap from "@/components/maps/ActiveTripMap";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export default function BookingPage() {
   const [quote, setQuote] = useState<BookingQuote | null>(null);
@@ -14,19 +13,25 @@ export default function BookingPage() {
 
   const userId = "user_123_test"; 
 
+  // Capture parameters locally so confirmation has access to full routing details
+  const [currentRequest, setCurrentRequest] = useState<BookingRequest | null>(null);
+
   const handleRideRequest = async () => {
     setLoading(true);
     try {
-      const res = await getBookingQuote({
+      const requestParams: BookingRequest = {
         riderId: userId,
-        tripClass: 'standard',
+        tripClass: "economy", 
         pickupAddress: "Current Location",
         pickupLat: 6.5244,
         pickupLng: 3.3792,
         dropoffAddress: "Destination",
         dropoffLat: 6.5164,
         dropoffLng: 3.3842
-      });
+      };
+
+      setCurrentRequest(requestParams);
+      const res = await getBookingQuote(requestParams);
       setQuote(res);
     } catch (error) {
       console.error("Ride request failed:", error);
@@ -35,12 +40,12 @@ export default function BookingPage() {
   };
 
   const handleConfirmRide = async () => {
-    if (!quote) return;
+    if (!quote || !currentRequest) return;
     setLoading(true);
     try {
-      const result = await initiateBooking(userId, quote);
-      if (result.success) {
-        setBookingId(result.bookingId ?? null);
+      const result = await initiateBooking(currentRequest);
+      if (result.success && result.booking) {
+        setBookingId(result.booking.id ?? null);
       }
     } catch (error) {
       console.error("Confirmation failed:", error);
@@ -49,8 +54,7 @@ export default function BookingPage() {
   };
 
   return (
-    <div className="max-w-md mx-auto p-6 space-y-6 min-h-screen bg-slate-50">
-      {/* Header consistent with Glydn.live branding */}
+    <div className="max-w-md mx-auto p-6 space-y-6 min-h-screen bg-slate-50 pt-20 md:pt-0">
       <div className="flex justify-between items-center bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
         <div>
           <h1 className="text-2xl font-black text-black tracking-tighter">GLYDN</h1>
@@ -75,10 +79,9 @@ export default function BookingPage() {
                   disabled={loading}
                   className="w-full bg-white text-black py-5 rounded-2xl font-black text-lg hover:bg-slate-100 active:scale-95 transition-all"
                 >
-                  {loading ? 'Sourcing Drivers...' : 'Ride'}
+                  {loading ? "Sourcing Drivers..." : "Ride"}
                 </button>
               </div>
-              {/* Subtle background element for premium feel */}
               <div className="absolute -right-4 -bottom-4 text-8xl opacity-10 grayscale">🚗</div>
             </div>
           ) : (
@@ -103,14 +106,14 @@ export default function BookingPage() {
 
               <button 
                 onClick={handleConfirmRide}
-                disabled={loading || !quote.walletCheck.sufficient}
+                disabled={loading || !quote.walletCheck}
                 className={`w-full py-5 rounded-2xl font-black text-lg transition-all shadow-xl ${
-                  quote.walletCheck.sufficient 
-                    ? 'bg-black text-white hover:shadow-slate-400' 
-                    : 'bg-red-50 text-red-500 cursor-not-allowed border border-red-200'
+                  quote.walletCheck 
+                    ? "bg-black text-white hover:shadow-slate-400" 
+                    : "bg-red-50 text-red-500 cursor-not-allowed border border-red-200"
                 }`}
               >
-                {quote.walletCheck.sufficient ? 'Confirm Ride' : 'Insufficient Funds'}
+                {quote.walletCheck ? "Confirm Ride" : "Insufficient Funds"}
               </button>
             </div>
           )}
@@ -122,7 +125,8 @@ export default function BookingPage() {
             <p className="text-xs text-slate-500 font-bold mt-1">ID: {bookingId}</p>
           </div>
           
-          <ActiveTripMap bookingId={bookingId} initialLat={6.5244} initialLng={3.3792} />
+          {/* Grouped flat coordinates into the expected tuple array type */}
+          <ActiveTripMap currentLocation={[6.5244, 3.3792]} />
           
           <div className="grid grid-cols-2 gap-4">
             <button className="bg-white border-2 border-slate-200 p-4 rounded-2xl font-bold text-sm hover:bg-slate-50">
