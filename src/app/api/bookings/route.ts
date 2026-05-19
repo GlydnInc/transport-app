@@ -1,53 +1,162 @@
+// src/app/api/bookings/route.ts
+
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import {
+  createBookingService,
+  adminListBookings,
+  type CreateBookingPayload,
+} from '@/lib/bookingService';
 import type { BookingRecord } from '@/lib/booking-engine';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * GET handler to retrieve historical manifests linked to the authenticated user.
- */
+// ─── Internal: verify service role or admin claim ────────────────────────────
+
+async function resolveRequestIdentity(req: NextRequest): Promise<{
+  userId:    string | null;
+  isAdmin:   boolean;
+  isService: boolean;
+}> {
+  const serviceKey = req.headers.get('x-service-key');
+  if (serviceKey && serviceKey === process.env.INTERNAL_SERVICE_KEY) {
+    return { userId: null, isAdmin: false, isService: true };
+  }
+
+  const supabase = await createClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return { userId: null, isAdmin: false, isService: false };
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
+
+  const isAdmin = (profile as { role?: string } | null)?.role === 'admin';
+  return { userId: user.id, isAdmin, isService: false };
+}
+
+// ─── GET /api/bookings ────────────────────────────────────────────────────────
+// Admin or service: paginated full list
+// Rider: own bookings only
+
 export async function GET(req: NextRequest) {
   try {
-    const supabase = await createClient();
+    const { userId, isAdmin, isService } = await resolveRequestIdentity(req);
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized user access.' }, { status: 401 });
+    if (!userId && !isService)
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+
+    const { searchParams } = new URL(req.url);
+    const limit    = Math.min(parseInt(searchParams.get('limit')  ?? '20', 10), 100);
+    const offset   = Math.max(parseInt(searchParams.get('offset') ?? '0',  10), 0);
+    const status   = searchParams.get('status') ?? undefined;
+    const filterUserId = searchParams.get('user_id') ?? undefined;
+
+    if (isAdmin || isService) {
+      const result = await adminListBookings(
+        limit,
+        offset,
+        status as BookingRecord['booking_status'] | undefined
+      );
+      if (!result.success)
+        return NextResponse.json({ error: result.error }, { status: 500 });
+
+      return NextResponse.json(
+        { bookings: result.bookings, limit, offset },
+        { status: 200 }
+      );
     }
 
-    // Parse specific query variables for clean pagination and sorting
-    const { searchParams } = new URL(req.url);
-    const statusFilter = searchParams.get('status');
-
+    // Rider: scope strictly to own records
+    const supabase = await createClient();
     let query = supabase
       .from('bookings')
-      .select(`
-        *,
-        routes (
-          origin,
-          destination,
-          departure_time,
-          vehicle_model
-        )
-      `)
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
+      .select('*')
+      .eq('user_id', filterUserId && isAdmin ? filterUserId : userId!)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
 
-    if (statusFilter?.trim()) {
-      query = query.eq('booking_status', statusFilter.trim().toUpperCase());
-    }
+    if (status) query = query.eq('booking_status', status);
 
-    const { data: bookings, error: queryError } = await query;
+    const { data, error } = await query;
+    if (error)
+      return NextResponse.json({ error: 'Failed to fetch bookings.' }, { status: 500 });
 
-    if (queryError) {
-      console.error('[API Bookings Fetch Error]', queryError);
-      return NextResponse.json({ error: 'Failed to retrieve history logs.' }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true, data: bookings }, { status: 200 });
+    return NextResponse.json(
+      { bookings: (data ?? []) as BookingRecord[], limit, offset },
+      { status: 200 }
+    );
   } catch (err) {
-    console.error('[API Bookings Exception]', err);
-    return NextResponse.json({ error: 'Internal runtime server failure.' }, { status: 500 });
+    console.error('[GET /api/bookings]', err);
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
+// ─── POST /api/bookings ───────────────────────────────────────────────────────
+// Mobile / external client booking creation
+
+export async function POST(req: NextRequest) {
+  try {
+    const { userId, isService } = await resolveRequestIdentity(req);
+
+    if (!userId && !isService)
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+
+    const body = await req.json().catch(() => null);
+    if (!body)
+      return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
+
+    const {
+      userId:        bodyUserId,
+      routeId,
+      seatClass,
+      tripType,
+      luggageTier,
+      passengerCount,
+    } = body as Partial<CreateBookingPayload>;
+
+    // Service role may supply userId in body for mobile clients
+    const resolvedUserId = isService ? (bodyUserId ?? null) : userId;
+
+    if (!resolvedUserId)
+      return NextResponse.json({ error: 'userId is required.' }, { status: 400 });
+    if (!routeId?.trim())
+      return NextResponse.json({ error: 'routeId is required.' }, { status: 400 });
+    if (!seatClass || !tripType || !luggageTier)
+      return NextResponse.json(
+        { error: 'seatClass, tripType, and luggageTier are required.' },
+        { status: 400 }
+      );
+    if (!Number.isInteger(passengerCount) || (passengerCount ?? 0) < 1)
+      return NextResponse.json(
+        { error: 'passengerCount must be a positive integer.' },
+        { status: 400 }
+      );
+
+    const result = await createBookingService({
+      userId:   resolvedUserId,
+      routeId,
+      seatClass,
+      tripType,
+      luggageTier,
+      passengerCount: passengerCount!,
+    });
+
+    if (!result.success)
+      return NextResponse.json({ error: result.error }, { status: 422 });
+
+    return NextResponse.json(
+      {
+        booking:   result.booking,
+        fareKobo:  result.fareKobo,
+        breakdown: result.breakdown,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error('[POST /api/bookings]', err);
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
   }
 }
