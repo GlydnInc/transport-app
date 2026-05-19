@@ -1,142 +1,287 @@
-// src/lib/booking-engine.ts
-import { createClient } from '@/lib/supabase-client';
+'use server';
+
+import { getAdminOverrides } from '@/lib/adminOverrides.server';
 import {
-  getPricingConfig,
-  calculateFare,
-  checkWallet,
-  type FareBreakdown,
-  type TripClass,
-} from '@/lib/fintech-engine';
+  computeFare,
+  SeatClass,
+  TripType,
+  LuggageTier,
+  VehicleModel,
+  type FareRequest,
+  type AdminOverrides,
+} from '@/lib/pricingEngine';
+import { createClient } from '@/lib/supabase/server';
+import { revalidatePath } from 'next/cache';
 
-// ============================================================
-// TYPES & BAGGAGE (Satisfies Dashboard & Booking UI)
-// ============================================================
-export type BookingStatus = 'pending' | 'confirmed' | 'active' | 'completed' | 'cancelled' | 'disputed';
+// ─── Domain Types ────────────────────────────────────────────────────────────
 
-export const BAGGAGE_POLICY = {
-  standard: "1 suitcase, 1 carry-on",
-  premium: "2 suitcases, 1 carry-on",
-  cargo: "Up to 50kg specialized handling"
-};
+export type BookingStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'REFUNDED';
 
-export interface BookingRequest {
-  riderId: string;
-  tripClass: TripClass;
-  pickupAddress: string;
-  pickupLat: number;
-  pickupLng: number;
-  dropoffAddress: string;
-  dropoffLat: number;
-  dropoffLng: number;
-  scheduledAt?: string; 
-  region?: string;
-  baggageWeightKg?: number;
+export type PaymentStatus =
+  | 'UNPAID'
+  | 'PROCESSING'
+  | 'PAID'
+  | 'FAILED'
+  | 'REFUNDED';
+
+export interface RouteRecord {
+  id: string;
+  origin: string;
+  destination: string;
+  distance_km: number;
+  estimated_duration_min: number;
+  vehicle_model: VehicleModel;
+  available_seats: number;
+  departure_time: string; // ISO string
+  active: boolean;
 }
 
-export interface BookingQuote {
-  fare: FareBreakdown;
-  distanceKm: number;
-  estimatedMins: number;
-  pricingConfig: any;
-  walletCheck: boolean;
-  bookingRef: string;
-}
-
-// ============================================================
-// UTILITIES
-// ============================================================
-export function generateBookingRef(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let ref = "TS";
-  for (let i = 0; i < 6; i++) {
-    ref += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return ref;
-}
-
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-// ============================================================
-// CORE ENGINE
-// ============================================================
-
-/**
- * GET BOOKING QUOTE
- * Generates the price and checks wallet before user confirms
- */
-export async function getBookingQuote(req: BookingRequest): Promise<BookingQuote | null> {
-  const distanceKm = haversineKm(req.pickupLat, req.pickupLng, req.dropoffLat, req.dropoffLng);
-  const estimatedMins = Math.ceil((distanceKm / 25) * 60);
-  
-  // 1. Get fare from Fintech Engine
-  const fare = await calculateFare(distanceKm, estimatedMins, req.tripClass);
-  
-  // 2. Check if rider can afford it
-  const hasFunds = await checkWallet(req.riderId, fare.total_fare);
-
-  return {
-    fare,
-    distanceKm: parseFloat(distanceKm.toFixed(2)),
-    estimatedMins,
-    pricingConfig: {}, // Simplified for build
-    walletCheck: hasFunds,
-    bookingRef: generateBookingRef(),
+export interface BookingRecord {
+  id: string;
+  user_id: string;
+  route_id: string;
+  seat_class: SeatClass;
+  trip_type: TripType;
+  luggage_tier: LuggageTier;
+  passenger_count: number;
+  fare_kobo: number;
+  breakdown: {
+    baseFareKobo: number;
+    surchargeKobo: number;
+    luggageFeeKobo: number;
+    totalKobo: number;
   };
+  booking_status: BookingStatus;
+  payment_status: PaymentStatus;
+  payment_reference: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
-/**
- * INITIATE BOOKING
- * Called when the user clicks "Confirm" in /booking/page.tsx
- */
-export async function initiateBooking(req: BookingRequest) {
-  const supabase = createClient();
-  const quote = await getBookingQuote(req);
+export interface CreateBookingInput {
+  userId: string;
+  routeId: string;
+  seatClass: SeatClass;
+  tripType: TripType;
+  luggageTier: LuggageTier;
+  passengerCount: number;
+}
 
-  if (!quote) throw new Error("Could not generate quote");
+export interface BookingResult {
+  success: boolean;
+  booking?: BookingRecord;
+  fareKobo?: number;
+  breakdown?: BookingRecord['breakdown'];
+  error?: string;
+}
+
+// ─── Validation ───────────────────────────────────────────────────────────────
+
+function validateCreateInput(input: CreateBookingInput): string | null {
+  if (!input.userId?.trim()) return 'User ID is required.';
+  if (!input.routeId?.trim()) return 'Route ID is required.';
+  if (!Object.values(SeatClass).includes(input.seatClass))
+    return `Invalid seat class: ${input.seatClass}`;
+  if (!Object.values(TripType).includes(input.tripType))
+    return `Invalid trip type: ${input.tripType}`;
+  if (!Object.values(LuggageTier).includes(input.luggageTier))
+    return `Invalid luggage tier: ${input.luggageTier}`;
+  if (
+    !Number.isInteger(input.passengerCount) ||
+    input.passengerCount < 1 ||
+    input.passengerCount > 10
+  )
+    return 'Passenger count must be an integer between 1 and 10.';
+  return null;
+}
+
+// ─── Route Loader ─────────────────────────────────────────────────────────────
+
+async function fetchRoute(routeId: string): Promise<RouteRecord | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('routes')
+    .select('*')
+    .eq('id', routeId)
+    .eq('active', true)
+    .single();
+  if (error || !data) return null;
+  return data as RouteRecord;
+}
+
+// ─── Create Booking ───────────────────────────────────────────────────────────
+
+export async function createBooking(
+  input: CreateBookingInput
+): Promise<BookingResult> {
+  const validationError = validateCreateInput(input);
+  if (validationError) return { success: false, error: validationError };
+
+  const [route, overrides] = await Promise.all([
+    fetchRoute(input.routeId),
+    getAdminOverrides(),
+  ]);
+
+  if (!route) return { success: false, error: 'Route not found or inactive.' };
+
+  if (route.available_seats < input.passengerCount)
+    return { success: false, error: 'Insufficient available seats.' };
+
+  const fareRequest: FareRequest = {
+    seatClass: input.seatClass,
+    tripType: input.tripType,
+    luggageTier: input.luggageTier,
+    vehicleModel: route.vehicle_model,
+    passengerCount: input.passengerCount,
+  };
+
+  const { fareKobo, breakdown } = computeFare(fareRequest, overrides);
+
+  const supabase = await createClient();
+
+  // Decrement seats atomically before inserting booking
+  const { error: seatError } = await supabase.rpc('decrement_seats', {
+    p_route_id: input.routeId,
+    p_count: input.passengerCount,
+  });
+
+  if (seatError)
+    return { success: false, error: 'Failed to reserve seats. Try again.' };
 
   const { data, error } = await supabase
     .from('bookings')
-    .insert([{
-      rider_id: req.riderId,
-      status: 'pending',
-      pickup_address: req.pickupAddress,
-      dropoff_address: req.dropoffAddress,
-      total_fare: quote.fare.total_fare,
-      booking_ref: quote.bookingRef
-    }])
+    .insert({
+      user_id: input.userId,
+      route_id: input.routeId,
+      seat_class: input.seatClass,
+      trip_type: input.tripType,
+      luggage_tier: input.luggageTier,
+      passenger_count: input.passengerCount,
+      fare_kobo: fareKobo,
+      breakdown,
+      booking_status: 'PENDING' satisfies BookingStatus,
+      payment_status: 'UNPAID' satisfies PaymentStatus,
+      payment_reference: null,
+    })
     .select()
     .single();
 
-  if (error) throw error;
-  return { success: true, booking: data };
+  if (error || !data) {
+    // Compensate: restore seats if insert failed
+    await supabase.rpc('increment_seats', {
+      p_route_id: input.routeId,
+      p_count: input.passengerCount,
+    });
+    return { success: false, error: 'Booking insert failed.' };
+  }
+
+  revalidatePath('/bookings');
+  return { success: true, booking: data as BookingRecord, fareKobo, breakdown };
 }
 
-// ============================================================
-// SATELLITE SOS
-// ============================================================
-export async function triggerSatelliteSOS(params: {
-  userId: string;
-  bookingId?: string;
-  lat: number;
-  lng: number;
-  message?: string;
-}): Promise<{ success: boolean }> {
-  const supabase = createClient();
-  
-  await supabase.from('notifications').insert([
-    {
-      user_id: params.userId,
-      type: 'sos_triggered',
-      title: '🆘 SOS Alert — Glydn',
-      body: `Emergency SOS triggered at ${params.lat}, ${params.lng}.`,
-      metadata: { lat: params.lat, lng: params.lng, booking_id: params.bookingId ?? null },
-    }
-  ]);
-  return { success: true };
+// ─── Confirm Payment ──────────────────────────────────────────────────────────
+
+export async function confirmPayment(
+  bookingId: string,
+  paymentReference: string
+): Promise<BookingResult> {
+  if (!bookingId?.trim()) return { success: false, error: 'Booking ID required.' };
+  if (!paymentReference?.trim())
+    return { success: false, error: 'Payment reference required.' };
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .update({
+      booking_status: 'CONFIRMED' satisfies BookingStatus,
+      payment_status: 'PAID' satisfies PaymentStatus,
+      payment_reference: paymentReference,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', bookingId)
+    .eq('booking_status', 'PENDING')
+    .select()
+    .single();
+
+  if (error || !data)
+    return { success: false, error: 'Confirmation failed. Booking may already be processed.' };
+
+  revalidatePath('/bookings');
+  return { success: true, booking: data as BookingRecord };
+}
+
+// ─── Cancel Booking ───────────────────────────────────────────────────────────
+
+export async function cancelBooking(
+  bookingId: string,
+  userId: string
+): Promise<BookingResult> {
+  if (!bookingId?.trim()) return { success: false, error: 'Booking ID required.' };
+  if (!userId?.trim()) return { success: false, error: 'User ID required.' };
+
+  const supabase = await createClient();
+
+  // Fetch first to validate ownership and current status
+  const { data: existing, error: fetchError } = await supabase
+    .from('bookings')
+    .select('*')
+    .eq('id', bookingId)
+    .eq('user_id', userId)
+    .single();
+
+  if (fetchError || !existing)
+    return { success: false, error: 'Booking not found or access denied.' };
+
+  const record = existing as BookingRecord;
+
+  if (['CANCELLED', 'COMPLETED', 'REFUNDED'].includes(record.booking_status))
+    return { success: false, error: `Booking is already ${record.booking_status}.` };
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .update({
+      booking_status: 'CANCELLED' satisfies BookingStatus,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', bookingId)
+    .select()
+    .single();
+
+  if (error || !data)
+    return { success: false, error: 'Cancellation failed.' };
+
+  // Restore seats after confirmed cancellation
+  await supabase.rpc('increment_seats', {
+    p_route_id: record.route_id,
+    p_count: record.passenger_count,
+  });
+
+  revalidatePath('/bookings');
+  return { success: true, booking: data as BookingRecord };
+}
+
+// ─── Get User Bookings ────────────────────────────────────────────────────────
+
+export async function getUserBookings(
+  userId: string
+): Promise<{ success: boolean; bookings?: BookingRecord[]; error?: string }> {
+  if (!userId?.trim()) return { success: false, error: 'User ID required.' };
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) return { success: false, error: 'Failed to fetch bookings.' };
+
+  return { success: true, bookings: (data ?? []) as BookingRecord[] };
 }
