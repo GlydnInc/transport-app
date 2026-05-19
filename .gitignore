@@ -34,3 +34,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+glydn_codebase.txt
+glydn_directory_tree.txt
+*.save

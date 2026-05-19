@@ -23,7 +23,7 @@ export function formatNaira(kobo: number): string {
   }).format(naira);
 }
 // Add this to the existing import at the top of utils.ts
-import { Role } from "@/types"; 
+import { Role } from "@/types/index"; 
 
 // ... keep your existing cn and formatNaira functions ...
 
