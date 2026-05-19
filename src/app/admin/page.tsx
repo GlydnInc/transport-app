@@ -10,49 +10,46 @@ export default function AdminCRMWorkspace() {
   const [systemMode, setSystemMode] = useState<"ADMIN" | "CRM">("ADMIN");
   const [adminTab, setAdminTab] = useState<"PRICING_FEES" | "INDIVIDUALS" | "SIMULATOR">("PRICING_FEES");
 
-  // --- SYSTEM GLOBAL CONTROLS (IN NAIRA) ---
   const [globalBaseFare, setGlobalBaseFare] = useState(1500);
   const [globalCommission, setGlobalCommission] = useState(14.5);
   const [stationaryMinutes, setStationaryMinutes] = useState(5);
   const [lagosRifLevy, setLagosRifLevy] = useState(400);
 
-  // --- INDIVIDUAL DRIVER VEHICLE SPECIFIC ARRANGEMENTS ---
   const [drivers, setDrivers] = useState([
     { id: "GLY-DRV-01", name: "Babatunde A.", vehicle: "Toyota Camry (Petrol)", dailyLease: 22000, commissionOverride: 14.5 },
     { id: "GLY-DRV-02", name: "Chidi O.", vehicle: "Hyundai Ioniq (Hybrid)", dailyLease: 26500, commissionOverride: 13.0 },
     { id: "GLY-DRV-03", name: "Funmi K.", vehicle: "BYD Atto 3 (Full EV)", dailyLease: 31000, commissionOverride: 12.5 }
   ]);
 
-  // --- INDIVIDUAL RIDER DISCOUNTS ---
   const [riders, setRiders] = useState([
     { id: "GLY-RDR-88", name: "Alhaji Musa", tier: "Corporate VIP", baseFareDiscount: 15 },
     { id: "GLY-RDR-12", name: "Efe J.", tier: "Standard User", baseFareDiscount: 0 }
   ]);
 
-  // --- INTERACTIVE ENGINE SIMULATOR TARGETS ---
   const [selectedDriverId, setSelectedDriverId] = useState("GLY-DRV-01");
   const [selectedRiderId, setSelectedRiderId] = useState("GLY-RDR-12");
   const [testDistanceKm, setTestDistanceKm] = useState(12);
   const [testStationaryMins, setTestStationaryMins] = useState(8);
   const [simulatedOutput, setSimulatedOutput] = useState<any>(null);
 
-  // Trigger structural recalculation calculation cascades across the interface
   useEffect(() => {
     const driverObj = drivers.find(d => d.id === selectedDriverId) || drivers[0];
     const riderObj = riders.find(r => r.id === selectedRiderId) || riders[0];
 
     try {
       const calculations = computeFare({
-        ride_class: "CLASSIC" as any,
-        trip_type: "EXCLUSIVE" as any,
-        vehicle_model: "SEDAN" as any,
         total_columns: 3,
         seats_per_column: 2,
         seat_count: 1,
         distance_m: testDistanceKm * 1000,
-        duration_s: testDistanceKm * 110, // approximate mapping time matrix
+        duration_s: testDistanceKm * 110,
         surge_multiplier: 1.0,
         stationary_minutes: testStationaryMins,
+        seatClass: "ECONOMY",
+        tripType: "ONE_WAY",
+        luggageTier: "NONE",
+        vehicleModel: "FIRST",
+        passengerCount: 1,
         is_first_trip_of_day: true,
         admin_overrides: {
           custom_base_fare_kobo: globalBaseFare * 100,
@@ -60,25 +57,36 @@ export default function AdminCRMWorkspace() {
           custom_daily_lease_kobo: driverObj.dailyLease * 100,
           custom_rif_levy_kobo: lagosRifLevy * 100,
           custom_rider_discount_pct: riderObj.baseFareDiscount,
-          custom_stationary_threshold_min: stationaryMinutes
-        }
-      });
+          custom_stationary_threshold_min: stationaryMinutes,
+        },
+      } as any);
+
       setSimulatedOutput(calculations);
     } catch (e) {
       console.error(e);
     }
-  }, [globalBaseFare, globalCommission, stationaryMinutes, lagosRifLevy, drivers, riders, selectedDriverId, selectedRiderId, testDistanceKm, testStationaryMins]);
+  }, [
+    globalBaseFare,
+    globalCommission,
+    stationaryMinutes,
+    lagosRifLevy,
+    drivers,
+    riders,
+    selectedDriverId,
+    selectedRiderId,
+    testDistanceKm,
+    testStationaryMins,
+  ]);
 
   return (
     <div className={`min-h-screen font-sans antialiased flex flex-col transition-colors duration-200 ${isDarkMode ? 'bg-glydn-obsidian-950 text-slate-100' : 'bg-slate-50 text-slate-950'}`}>
-      
-      {/* HEADER UTILITIES */}
+
       <header className={`w-full h-20 border-b z-40 sticky top-0 ${isDarkMode ? 'bg-glydn-obsidian-950 border-slate-900' : 'bg-white border-slate-200 shadow-xs'}`}>
         <div className="max-w-7xl mx-auto px-6 h-full flex items-center justify-between">
           <Link href="/admin" className="inline-block cursor-pointer">
             <GlydnLogo isDarkMode={isDarkMode} />
           </Link>
-          
+
           <div className={`flex p-1 border font-mono text-xs font-bold tracking-wider ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
             <button onClick={() => setSystemMode("ADMIN")} className={`px-4 py-2 ${systemMode === "ADMIN" ? (isDarkMode ? "bg-white text-slate-950" : "bg-slate-950 text-white") : "text-slate-400"}`}>
               ADMIN ENGINE
@@ -87,16 +95,15 @@ export default function AdminCRMWorkspace() {
               CRM OPERATOR
             </button>
           </div>
-          
+
           <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2.5 border border-slate-700 text-xs">
             {isDarkMode ? "🌙" : "☀️"}
           </button>
         </div>
       </header>
 
-      {/* WORKSPACE CONTENT BODY */}
       <main className="max-w-7xl w-full mx-auto px-6 py-10 flex-1">
-        
+
         <div className="border-b dark:border-slate-900 border-slate-200 flex gap-6 font-mono text-xs uppercase tracking-widest mb-8">
           <button onClick={() => setAdminTab("PRICING_FEES")} className={`pb-3 border-b-2 font-bold ${adminTab === "PRICING_FEES" ? "border-slate-950 dark:border-white text-slate-950 dark:text-white" : "border-transparent text-slate-400"}`}>
             Global Rules
@@ -109,7 +116,6 @@ export default function AdminCRMWorkspace() {
           </button>
         </div>
 
-        {/* ================= GLOBAL RULES TAB ================= */}
         {adminTab === "PRICING_FEES" && (
           <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
             <h3 className="text-sm font-bold uppercase tracking-wider mb-6">System Global Master Variances</h3>
@@ -134,7 +140,6 @@ export default function AdminCRMWorkspace() {
           </div>
         )}
 
-        {/* ================= INDIVIDUAL OVERRIDES TAB ================= */}
         {adminTab === "INDIVIDUALS" && (
           <div className="space-y-8">
             <div className={`p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
@@ -142,7 +147,7 @@ export default function AdminCRMWorkspace() {
               <div className="space-y-4 font-mono text-xs">
                 {drivers.map((drv) => (
                   <div key={drv.id} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center pb-4 border-b border-slate-800/50">
-                    <div><span className="font-bold">{drv.name}</span><br/><span className="text-[10px] text-slate-500">{drv.id}</span></div>
+                    <div><span className="font-bold">{drv.name}</span><br /><span className="text-[10px] text-slate-500">{drv.id}</span></div>
                     <div className="text-slate-400">{drv.vehicle}</div>
                     <div>
                       <label className="block text-[9px] text-slate-500 uppercase">Daily Lease (₦)</label>
@@ -175,7 +180,6 @@ export default function AdminCRMWorkspace() {
           </div>
         )}
 
-        {/* ================= LIVE ENGINE INSPECTION SIMULATOR ================= */}
         {adminTab === "SIMULATOR" && simulatedOutput && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className={`lg:col-span-5 p-6 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200'}`}>
