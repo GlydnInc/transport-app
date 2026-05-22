@@ -30,3 +30,26 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }
+
+/* Force Footer structural sections into horizontal columns on mobile viewports */
+@media (max-width: 767px) {
+  footer .grid, 
+  .footer-grid,
+  footer [class*="grid-cols"] {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 2rem !important;
+  }
+  
+  footer .grid > div,
+  .footer-grid > div {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  footer .grid > div:first-child,
+  .footer-grid > div:first-child {
+    grid-column: span 3 / span 3 !important;
+  }
+}

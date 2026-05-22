@@ -4,8 +4,8 @@ import "./globals.css";
 import Script from "next/script";
 
 export const metadata: Metadata = {
-  title: "GLYDN | Premium Mobility",
-  description: "High-efficiency premium transportation technology infrastructure.",
+  title: "GLYDN | Premium Ride",
+  description: "High-efficiency crisp transportation technologies network.",
 };
 
 export default function RootLayout({
