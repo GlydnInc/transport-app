@@ -1,0 +1,81 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+
+export async function POST(req: NextRequest) {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cs) => cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
+      },
+    }
+  );
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: 'Unauthorized payload access' }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const records = Array.isArray(body) ? body : [body];
+
+    const rows = records.map((r) => ({
+      user_id: user.id,
+      trip_id: r.trip_id ?? null,
+      lat: r.lat,
+      lng: r.lng,
+      accuracy: r.accuracy ?? 0,
+      heading: r.heading ?? null,
+      speed: r.speed ?? null,
+      source: r.source ?? 'network',
+    }));
+
+    const { error: insertError } = await supabase.from('location_history').insert(rows);
+    if (insertError) throw insertError;
+
+    return NextResponse.json({ success: true, count: rows.length });
+  } catch (err) {
+    return NextResponse.json({ error: 'Telemetry ingestion failed' }, { status: 500 });
+  }
+}
+
+export async function GET(req: NextRequest) {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!, // Admin verification key override
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cs) => cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
+      },
+    }
+  );
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single();
+  if (profile?.role !== 'admin' && profile?.role !== 'super_admin') {
+    return NextResponse.json({ error: 'Forbidden administration access' }, { status: 403 });
+  }
+
+  const { searchParams } = req.nextUrl;
+  const targetUserId = searchParams.get('user_id');
+  if (!targetUserId) return NextResponse.json({ error: 'Target identifier missing' }, { status: 400 });
+
+  const { data, error } = await supabase
+    .from('location_history')
+    .select('*')
+    .eq('user_id', targetUserId)
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ history: data });
+}
