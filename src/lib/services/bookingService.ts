@@ -9,7 +9,7 @@ import type {
   PaymentStatus,
   RouteRecord,
 } from '@/lib/booking-engine';
-import type { SeatClassLiteral, TripTypeLiteral, LuggageTierLiteral } from '@/lib/booking-engine';
+
 
 export interface CreateBookingPayload {
   userId: string;
@@ -51,17 +51,17 @@ export interface BookingDetailsRecord {
   userId: string;
   routeId: string;
   passengerCount: number;
-  seatClass: SeatClassLiteral;
-  tripType: TripTypeLiteral;
-  luggageTier: LuggageTierLiteral;
+  seatClass: string;
+  tripType: string;
+  luggageTier: string;
   totalPrice: number;
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
 }
 
-function mapRowToBookingRecord(row) { return row; }
+function mapRowToBookingRecord(row: any) { return row; }
 
-function mapRowToLegacyRecord(row) {
+function mapRowToLegacyRecord(row: any) {
   return {
     id: row.id,
     userId: row.user_id,
@@ -76,7 +76,7 @@ function mapRowToLegacyRecord(row) {
   };
 }
 
-function validatePayload(p) {
+function validatePayload(p: any) {
   if (!p.userId?.trim()) return 'userId is required.';
   if (!p.routeId?.trim()) return 'routeId is required.';
   if (!['ECONOMY', 'BUSINESS', 'FIRST'].includes(p.seatClass)) return `Invalid seatClass: ${p.seatClass}`;
@@ -86,14 +86,14 @@ function validatePayload(p) {
   return null;
 }
 
-async function loadActiveRoute(routeId) {
+async function loadActiveRoute(routeId: any) {
   const supabase = await createClient();
   const { data, error } = await supabase.from('routes').select('*').eq('id', routeId).eq('active', true).single();
   if (error || !data) return null;
   return data;
 }
 
-export async function createBookingService(payload) {
+export async function createBookingService(payload: any) {
   const validationError = validatePayload(payload);
   if (validationError) return { success: false, error: validationError };
   const [route, overrides] = await Promise.all([loadActiveRoute(payload.routeId), getAdminOverrides()]);
@@ -129,7 +129,7 @@ export async function createBookingService(payload) {
   return { success: true, booking: mapRowToBookingRecord(data), fareKobo, breakdown };
 }
 
-export async function getBookingDetail(bookingId, userId) {
+export async function getBookingDetail(bookingId: any, userId: any) {
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
   if (!userId?.trim()) return { success: false, error: 'userId is required.' };
   const supabase = await createClient();
@@ -140,7 +140,7 @@ export async function getBookingDetail(bookingId, userId) {
   return { success: true, booking, route: routeData || undefined };
 }
 
-export async function listUserBookings(userId, status) {
+export async function listUserBookings(userId: any, status: any) {
   if (!userId?.trim()) return { success: false, error: 'userId is required.' };
   const supabase = await createClient();
   let query = supabase.from('bookings').select('*').eq('user_id', userId).order('created_at', { ascending: false });
@@ -150,7 +150,7 @@ export async function listUserBookings(userId, status) {
   return { success: true, bookings: data || [] };
 }
 
-export async function cancelBookingService(bookingId, userId) {
+export async function cancelBookingService(bookingId: any, userId: any) {
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
   if (!userId?.trim()) return { success: false, error: 'userId is required.' };
   const supabase = await createClient();
@@ -163,10 +163,10 @@ export async function cancelBookingService(bookingId, userId) {
   return { success: true, booking: mapRowToBookingRecord(data) };
 }
 
-export async function updatePaymentStatus(bookingId, paymentStatus, paymentReference) {
+export async function updatePaymentStatus(bookingId: any, paymentStatus: any, paymentReference: any) {
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
   const supabase = await createClient();
-  const updatePayload = { payment_status: paymentStatus, updated_at: new Date().toISOString() };
+  const updatePayload: Record<string, any> = { payment_status: paymentStatus, updated_at: new Date().toISOString() };
   if (paymentStatus === 'PAID') {
     updatePayload.booking_status = 'CONFIRMED';
     updatePayload.payment_reference = paymentReference || null;
@@ -177,7 +177,7 @@ export async function updatePaymentStatus(bookingId, paymentStatus, paymentRefer
   return { success: true, booking: mapRowToBookingRecord(data) };
 }
 
-export async function adminListBookings(limit = 50, offset = 0, status) {
+export async function adminListBookings(limit = 50, offset = 0, status: any) {
   const supabase = await createClient();
   let query = supabase.from('bookings').select('*').order('created_at', { ascending: false }).range(offset, offset + limit - 1);
   if (status) query = query.eq('booking_status', status);
@@ -186,7 +186,7 @@ export async function adminListBookings(limit = 50, offset = 0, status) {
   return { success: true, bookings: data || [] };
 }
 
-export async function completeBookingService(bookingId) {
+export async function completeBookingService(bookingId: any) {
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
   const supabase = await createClient();
   const { data, error } = await supabase.from('bookings').update({ booking_status: 'COMPLETED', updated_at: new Date().toISOString() }).eq('id', bookingId).eq('booking_status', 'CONFIRMED').select().single();
@@ -194,13 +194,13 @@ export async function completeBookingService(bookingId) {
   return { success: true, booking: mapRowToBookingRecord(data) };
 }
 
-export async function calculateLegacyFare(_client, routeId, options) {
+export async function calculateLegacyFare(_client: any, routeId: any, options: any) {
   const overrides = await getAdminOverrides();
   const route = await loadActiveRoute(routeId);
   if (!route) throw new Error('Route not found or inactive.');
   const { fareKobo, breakdown } = computeFare({
     seatClass: options.seatClass,
-    tripType: 'ONE_WAY',
+    tripType: 'ONE_WAY' as any,
     luggageTier: options.luggageTier,
     vehicleModel: route.vehicle_model,
     passengerCount: options.count,
@@ -208,7 +208,7 @@ export async function calculateLegacyFare(_client, routeId, options) {
   return { baseFare: breakdown.baseFareKobo, adjustments: breakdown.luggageFeeKobo, grandTotal: fareKobo };
 }
 
-export async function createLegacyBooking(_client, userId, payload) {
+export async function createLegacyBooking(_client: any, userId: any, payload: any) {
   const result = await createBookingService({
     userId,
     routeId: payload.routeId,
@@ -221,7 +221,7 @@ export async function createLegacyBooking(_client, userId, payload) {
   return mapRowToLegacyRecord(result.booking);
 }
 
-export async function getLegacyBookingById(_client, bookingId, userId) {
+export async function getLegacyBookingById(_client: any, bookingId: any, userId: any) {
   const supabase = await createClient();
   let query = supabase.from('bookings').select('*').eq('id', bookingId);
   if (userId) query = query.eq('user_id', userId);

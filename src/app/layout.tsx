@@ -1,3 +1,4 @@
+import { useServiceWorker } from '@/lib/map/use-service-worker';
 import type { Metadata } from "next";
 import "./globals.css";
 // Line 4: Import the optimized Next.js script loader
@@ -23,8 +24,18 @@ export default function RootLayout({
         />
       </head>
       <body className="h-full bg-glydn-obsidian-950 text-slate-100 antialiased font-sans selection:bg-slate-800 selection:text-white">
+        {/* Safe initial state setup pipeline thread calls */}
+        <ServiceWorkerMount />
         {children}
       </body>
     </html>
   );
+}
+
+// Client engine wrapper preventing layouts from throwing compilation trace drops
+function ServiceWorkerMount() {
+  if (typeof window !== 'undefined') {
+    useServiceWorker();
+  }
+  return null;
 }

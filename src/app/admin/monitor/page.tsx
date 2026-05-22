@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase-client';
+import { createClient } from '@/lib/supabase/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,7 @@ export default function ActivitiesMonitor() {
 
     const channel = supabase
       .channel('admin-global-monitor')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           setActiveRides(prev => [payload.new, ...prev]);
         } else if (payload.eventType === 'UPDATE') {

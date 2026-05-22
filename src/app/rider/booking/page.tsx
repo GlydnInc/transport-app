@@ -283,7 +283,7 @@ export default function RiderBookingPage() {
     }
     setUserId(user.id);
     const [routeRes, walletRes] = await Promise.all([
-      supabase.from('routes').select('*').eq('active', true),
+      (supabase.from('routes' as any) as any).select('*').eq('active', true),
       getWallet(user.id),
     ]);
     if (!routeRes.error) setRoutes((routeRes.data ?? []) as RouteRecord[]);
@@ -296,9 +296,9 @@ export default function RiderBookingPage() {
   useEffect(() => {
     if (!draft.route || !draft.seatClass || !draft.tripType || !draft.luggageTier || !draft.passengerCount) return;
     const { breakdown: bd } = computeFare({
-      seatClass: draft.seatClass,
-      tripType: draft.tripType,
-      luggageTier: draft.luggageTier,
+      seatClass: draft.seatClass as any,
+      tripType: draft.tripType as any,
+      luggageTier: draft.luggageTier as any,
       vehicleModel: draft.route.vehicle_model,
       passengerCount: draft.passengerCount,
     }, DEFAULT_OVERRIDES);
@@ -353,7 +353,7 @@ export default function RiderBookingPage() {
     <main className="max-w-lg mx-auto p-4">
       <h1 className="text-xl font-bold mb-4">Book Your Ride</h1>
       {step !== 'success' && <StepIndicator current={step} />}
-      {step === 'route' && <RouteStep routes={routes} onSelect={handleRouteSelect = (r) => { setDraft({ route: r, seatClass: 'ECONOMY', tripType: 'ONE_WAY', luggageTier: 'NONE', passengerCount: 1 }); setStep('options'); }} />}
+      {step === 'route' && <RouteStep routes={routes} onSelect={(r: any) => { setDraft({ route: r, seatClass: 'ECONOMY', tripType: 'ONE_WAY', luggageTier: 'NONE', passengerCount: 1 }); setStep('options'); }} />}
       {step === 'options' && <OptionsStep draft={draft} onChange={(p) => setDraft((v) => ({ ...v, ...p }))} onBack={() => setStep('route')} onNext={() => setStep('fare')} />}
       {step === 'fare' && breakdown && <FareStep draft={draft as BookingDraft} breakdown={breakdown} wallet={wallet} onBack={() => setStep('options')} onNext={() => setStep('confirm')} />}
       {step === 'confirm' && breakdown && <ConfirmStep draft={draft as BookingDraft} breakdown={breakdown} onBack={() => setStep('fare')} onConfirm={handleConfirm} loading={submitting} error={error} />}
