@@ -1,148 +1,195 @@
-'use client';
+"use client";
 
-import { useEffect, useRef, useState, useCallback } from 'react';
-import type { Map as MLMap, Marker, LngLatLike } from 'maplibre-gl';
-import type { GlydnMapProps, GlydnLocation, TrackedUser } from '@/lib/map/types';
-import { getOrCreateTracker, stopTracker } from '@/lib/map/location-tracker';
-import { RealtimeTracker } from '@/lib/map/realtime-tracking';
-import TrackingOverlay from './TrackingOverlay';
+import React, { useEffect, useRef, useState } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@/lib/supabase/clients";
+import TrackingOverlay from "./TrackingOverlay";
+import SafetyDrawer from "../safety/SafetyDrawer";
 
-async function loadMapLibre() {
-  const ml = await import('maplibre-gl');
-  if (typeof window !== 'undefined') { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'https://unpkg.com/maplibre-gl@4.1.3/dist/maplibre-gl.css'; document.head.appendChild(link); }
-  return ml;
+interface TelemetryPayload {
+  lat: number;
+  lng: number;
+  speed: number;       // km/h
+  heading: number;     // 0–360 degrees
+  accuracy: number;    // metres
 }
 
-export default function GlydnMap({
-  mode,
-  userId,
-  tripId = '',
-  partnerUserId,
-  escortActive = false,
-  onLocationUpdate,
-  className = 'w-full h-full',
-}: GlydnMapProps) {
-  const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<MLMap | null>(null);
-  const myMarkerRef = useRef<Marker | null>(null);
-  const partnerMarkerRef = useRef<Marker | null>(null);
+interface GlydnMapProps {
+  driverId: string;
+  tripId?: string;
+}
 
-  const [myLocation, setMyLocation] = useState<GlydnLocation | null>(null);
-  const [partnerLocation, setPartnerLocation] = useState<TrackedUser | null>(null);
-  const [partnerStale, setPartnerStale] = useState(false);
+// ─── Interpolation Helpers ────────────────────────────────────────────────────
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-  // Initialize Map Engine canvas
+const lerpHeading = (a: number, b: number, t: number): number => {
+  let diff = b - a;
+  if (diff > 180) diff -= 360;
+  if (diff < -180) diff += 360;
+  return (a + diff * t + 360) % 360;
+};
+
+export default function GlydnMap({ driverId, tripId }: GlydnMapProps) {
+  const mapContainer = useRef<HTMLDivElement>(null);
+  const [mapInst, setMapInst] = useState<maplibregl.Map | null>(null);
+  const [connected, setConnected] = useState<boolean>(false);
+
+  // Parallel interpolation references
+  const targetRef = useRef<TelemetryPayload | null>(null);
+  const currentRef = useRef<TelemetryPayload | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+
+  // Local state tracking display values for sub-overlays if needed
+  const [metrics, setMetrics] = useState<TelemetryPayload>({
+    lat: 6.5244,
+    lng: 3.3792,
+    speed: 0,
+    heading: 0,
+    accuracy: 0,
+  });
+
+  // 1. Initialize MapLibre GL instance
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    if (!mapContainer.current || mapInst) return;
 
-    let destroyed = false;
+    const map = new maplibregl.Map({
+      container: mapContainer.current,
+      style: `https://api.maptiler.com/maps/dataviz-dark/style.json?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY}`,
+      center: [3.3792, 6.5244], // Lagos Default
+      zoom: 14,
+      attributionControl: false,
+    });
 
-    loadMapLibre().then((ml) => {
-      if (destroyed) return;
+    // Create a custom DOM element for our animated tracking vehicle marker
+    const el = document.createElement("div");
+    el.className = "glydn-vehicle-marker";
+    el.innerHTML = `
+      <svg width="40" height="40" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.5));">
+        <circle cx="24" cy="24" r="20" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
+        <path d="M24 10 L33 32 L24 27 L15 32 Z" fill="#f59e0b" style="transform-origin: center;"/>
+      </svg>
+    `;
 
-      const map = new ml.Map({
-        container: mapContainerRef.current!,
-        style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-        center: [3.3792, 6.5244], // Default Lagos coordinate array fallback
-        zoom: 13,
-        pitch: 0,
-      });
+    const marker = new maplibregl.Marker({ element: el, rotationAlignment: "map" })
+      .setLngLat([3.3792, 6.5244])
+      .addTo(map);
 
-      mapRef.current = map;
+    markerRef.current = marker;
 
-      // Mount internal background tracker instances
-      if (mode !== 'admin') {
-        getOrCreateTracker(userId, tripId || null, (loc) => {
-          if (destroyed) return;
-          setMyLocation(loc);
-          onLocationUpdate?.(loc);
-
-          // Update position point safely on view canvas
-          if (!myMarkerRef.current) {
-            const el = buildMarkerEl('self', mode);
-            myMarkerRef.current = new ml.Marker({ element: el })
-              .setLngLat([loc.lng, loc.lat])
-              .addTo(map);
-          } else {
-            myMarkerRef.current.setLngLat([loc.lng, loc.lat]);
-          }
-        });
-      }
-
-      // Initialize remote listener channels
-      if (partnerUserId) {
-        const remote = new RealtimeTracker(
-          partnerUserId,
-          (user) => {
-            if (destroyed) return;
-            setPartnerLocation(user);
-            setPartnerStale(false);
-
-            if (!partnerMarkerRef.current) {
-              const el = buildMarkerEl('partner', user.role);
-              partnerMarkerRef.current = new ml.Marker({ element: el })
-                .setLngLat([user.location.lng, user.location.lat])
-                .addTo(map);
-            } else {
-              partnerMarkerRef.current.setLngLat([user.location.lng, user.location.lat]);
-            }
-          },
-          () => {
-            if (!destroyed) setPartnerStale(true);
-          }
-        );
-        remote.subscribe({ display_name: 'Connecting...', avatar_url: null, role: 'driver' });
-      }
+    map.on("load", () => {
+      setMapInst(map);
     });
 
     return () => {
-      destroyed = true;
-      stopTracker();
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
+      marker.remove();
+      map.remove();
     };
-  }, [userId, tripId, mode, partnerUserId, onLocationUpdate]);
+  }, [mapInst]);
 
-  const centerOnSelf = useCallback(() => {
-    if (mapRef.current && myLocation) {
-      mapRef.current.flyTo({ center: [myLocation.lng, myLocation.lat], zoom: 15 });
-    }
-  }, [myLocation]);
+  // 2. Realtime Broadcast Channel Stream Setup
+  useEffect(() => {
+    const supabase = createBrowserClient();
+    const channelName = driverChannel(driverId);
 
-  const centerOnPartner = useCallback(() => {
-    if (mapRef.current && partnerLocation) {
-      mapRef.current.flyTo({ center: [partnerLocation.location.lng, partnerLocation.location.lat], zoom: 15 });
-    }
-  }, [partnerLocation]);
+    const channel = supabase.channel(channelName, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel
+      .on("broadcast", { event: TELEMETRY_EVENT }, (response) => {
+        const payload = response.payload as TelemetryPayload;
+        if (!payload || typeof payload.lat !== "number" || typeof payload.lng !== "number") return;
+        
+        targetRef.current = payload;
+      })
+      .subscribe((status) => {
+        setConnected(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [driverId]);
+
+  // 3. requestAnimationFrame Interpolation Loop (18% ease-out deceleration)
+  useEffect(() => {
+    let animId: number;
+
+    const loop = () => {
+      if (targetRef.current) {
+        // Initialization boundary: if current is null, snap immediately to target coordinates
+        if (!currentRef.current) {
+          currentRef.current = { ...targetRef.current };
+        } else {
+          // Progress positions using an asymptotic smooth approach factor of 0.18 per frame tick
+          currentRef.current.lat = lerp(currentRef.current.lat, targetRef.current.lat, 0.18);
+          currentRef.current.lng = lerp(currentRef.current.lng, targetRef.current.lng, 0.18);
+          currentRef.current.speed = lerp(currentRef.current.speed, targetRef.current.speed, 0.18);
+          currentRef.current.heading = lerpHeading(currentRef.current.heading, targetRef.current.heading, 0.18);
+          currentRef.current.accuracy = lerp(currentRef.current.accuracy, targetRef.current.accuracy, 0.18);
+        }
+
+        // Apply interpolated transformations directly onto the active MapLibre Marker instance
+        if (markerRef.current) {
+          markerRef.current.setLngLat([currentRef.current.lng, currentRef.current.lat]);
+          
+          // Rotate internal vector arrow inside the customized element vector structure
+          const path = markerRef.current.getElement().querySelector("path");
+          if (path) {
+            path.style.transform = `rotate(${currentRef.current.heading}deg)`;
+          }
+        }
+
+        setMetrics({ ...currentRef.current });
+      }
+
+      animId = requestAnimationFrame(loop);
+    };
+
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, []);
+
+  // 4. Smooth Fly-To Tracking Center Camera Lock
+  useEffect(() => {
+    if (!mapInst || !targetRef.current) return;
+    mapInst.flyTo({
+      center: [targetRef.current.lng, targetRef.current.lat],
+      essential: true,
+      duration: 1200,
+      zoom: 15
+    });
+  }, [mapInst, metrics.lat, metrics.lng]);
 
   return (
-    <div className={`relative ${className}`}>
-      <div ref={mapContainerRef} className="w-full h-full" />
-      <TrackingOverlay
-        mode={mode}
-        myLocation={myLocation}
-        partnerLocation={partnerLocation}
-        partnerStale={partnerStale}
-        escortActive={escortActive}
-        onCenterSelf={centerOnSelf}
-        onCenterPartner={centerOnPartner}
-      />
+    <div className="relative w-full h-full min-h-[600px] flex flex-col bg-[#0f172a]">
+      {/* Real Map Canvas Anchor Container */}
+      <div ref={mapContainer} className="flex-1 w-full h-full min-h-[600px]" />
+
+      {/* Connection Diagnostic Floating Telemetry HUD */}
+      <div className="absolute top-4 left-4 z-50 p-4 rounded-xl border border-slate-800 bg-[#090d16]/90 backdrop-blur-md font-mono text-xs w-64 select-none flex flex-col gap-2">
+        <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span className={`h-2.5 w-2.5 rounded-full ${connected ? "bg-emerald-500 animate-pulse" : "bg-red-500"}`} />
+          <span className="text-slate-200 font-bold uppercase tracking-wider">
+            {connected ? "STREAM ACTIVE" : "DISCONNECTED"}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-y-1 text-[11px]">
+          <span className="text-slate-400">Velocity:</span>
+          <span className="text-slate-200 text-right tabular-nums">{(metrics.speed * 3.6).toFixed(1)} km/h</span>
+          <span className="text-slate-400">Bearing:</span>
+          <span className="text-slate-200 text-right tabular-nums">{Math.round(metrics.heading)}°</span>
+          <span className="text-slate-400">Accuracy:</span>
+          <span className="text-slate-200 text-right tabular-nums">±{Math.round(metrics.accuracy)}m</span>
+        </div>
+      </div>
+
+      {mapInst && <TrackingOverlay mapInstance={mapInst} tripId={tripId} />}
+      
+      <div className="absolute bottom-0 left-0 w-full z-10">
+        <SafetyDrawer />
+      </div>
     </div>
   );
-}
-
-function buildMarkerEl(type: 'self' | 'partner', role: string): HTMLElement {
-  const el = document.createElement('div');
-  const isSelf = type === 'self';
-  el.style.cssText = `
-    width: ${isSelf ? '24px' : '20px'};
-    height: ${isSelf ? '24px' : '20px'};
-    border-radius: 50%;
-    background: ${isSelf ? '#F59E0B' : role === 'driver' ? '#3B82F6' : '#10B981'};
-    border: 2px solid #0F172A;
-    box-shadow: 0 0 10px rgba(0,0,0,0.5);
-  `;
-  return el;
 }

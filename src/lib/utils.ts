@@ -1,3 +1,4 @@
+import { Role } from "@/types/index";
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -22,8 +23,6 @@ export function formatNaira(kobo: number): string {
     minimumFractionDigits: 2,
   }).format(naira);
 }
-// Add this to the existing import at the top of utils.ts
-import { Role } from "@/types/index"; 
 
 // ... keep your existing cn and formatNaira functions ...
 

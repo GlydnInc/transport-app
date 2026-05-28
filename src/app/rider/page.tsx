@@ -32,7 +32,7 @@ export default function RiderDashboard() {
 
       <main className="max-w-7xl mx-auto px-6 py-12">
         <div className={`p-8 border ${isDarkMode ? 'bg-glydn-obsidian-900 border-slate-900' : 'bg-white border-slate-200 shadow-md'}`}>
-          <h2 className="text-xl font-black uppercase tracking-tight mb-2">Rider Panel</h2>
+          <h2 className="text-xl font-black uppercase tracking-tight mb-2">Rider</h2>
           <p className="text-xs text-slate-400 font-mono">60-second routing system active.</p>
           <div className="mt-8 py-16 border border-dashed border-slate-700 text-center text-xs font-mono text-slate-400 uppercase tracking-widest">
             Ready for your requests...
