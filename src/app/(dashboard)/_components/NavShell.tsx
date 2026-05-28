@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { signOut } from '@/lib/auth/actions';
+import { logOut } from '@/lib/auth/actions';
 
 const NAV_LINKS = [
   { href: '/dashboard', label: 'Home' },
@@ -53,11 +53,11 @@ export default function NavShell({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  async function handleSignOut() {
-    setSigningOut(true);
-    await signOut();
+  async function handleLogOut() {
+    setLoggingOut(true);
+    await logOut();
   }
 
   return (
@@ -88,7 +88,7 @@ export default function NavShell({
           ))}
         </nav>
 
-        {/* Right: avatar + sign out */}
+        {/* Right: avatar + log out */}
         <div className="flex items-center gap-3">
           <div className="hidden md:flex items-center gap-2">
             <Avatar fullName={fullName} avatarUrl={avatarUrl} />
@@ -99,11 +99,11 @@ export default function NavShell({
 
           <button
             type="button"
-            onClick={handleSignOut}
-            disabled={signingOut}
+            onClick={handleLogOut}
+            disabled={loggingOut}
             className="hidden md:inline-flex rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent transition-colors disabled:opacity-50"
           >
-            {signingOut ? 'Signing out…' : 'Sign out'}
+            {loggingOut ? 'Logging out…' : 'Log out'}
           </button>
 
           {/* Mobile hamburger */}
@@ -148,11 +148,11 @@ export default function NavShell({
 
           <button
             type="button"
-            onClick={handleSignOut}
-            disabled={signingOut}
+            onClick={handleLogOut}
+            disabled={loggingOut}
             className="w-full mt-2 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-accent transition-colors disabled:opacity-50 text-left"
           >
-            {signingOut ? 'Signing out…' : 'Sign out'}
+            {loggingOut ? 'Logging out…' : 'Log out'}
           </button>
         </div>
       )}

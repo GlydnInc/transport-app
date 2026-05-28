@@ -9,15 +9,10 @@ type RouteType = "curvy" | "linear" | "mixed";
 
 // ─── 1. THE LOGO: "GLYDN" (Updated Typography & Night Color Specifications) ───
 function GlydnWordmark({ isDarkMode }: { isDarkMode: boolean }) {
-  // Day: #020617 | Night: #94a3b8
   const brandColor = isDarkMode ? "#94a3b8" : "#020617";
   
   return (
     <div className="inline-flex items-center shrink-0">
-      {/* High-Quality Scalable Vector Asset (SVG). 
-        Can be targeted, cropped, or exported to infinitely scale to PNG/JPG/WebP 
-        without pixelation or loss of premium resolution quality.
-      */}
       <svg 
         viewBox="0 0 160 32" 
         className="h-7 w-auto select-none" 
@@ -50,7 +45,6 @@ function PinIcon() {
   );
 }
 
-// Keep moving component animations accurate
 function LocationDotIcon({ isMoving }: { isMoving?: boolean }) {
   return (
     <svg className={`w-3.5 h-3.5 ${isMoving ? "text-emerald-500" : "text-blue-500"} shrink-0 animate-pulse`} viewBox="0 0 24 24" fill="currentColor">
@@ -86,7 +80,6 @@ function SunIcon() {
   );
 }
 
-// Night mode icon target tracking toggle
 function MoonIcon() {
   return (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
@@ -102,15 +95,6 @@ function CalendarIcon() {
       <line x1="16" y1="2" x2="16" y2="6" />
       <line x1="8" y1="2" x2="8" y2="6" />
       <line x1="3" y1="10" x2="21" y2="10" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg className="w-4 h-4 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
     </svg>
   );
 }
@@ -188,7 +172,7 @@ function SearchDropdown({ items, selected, onSelect, placeholder, isDarkMode, al
   );
 }
 
-// ─── ROUTE OPTION DROPDOWN ENGINE (Removed outer label text) ─────────────────
+// ─── ROUTE OPTION DROPDOWN ENGINE ───────────────────────────────────────────
 interface RouteDropdownProps {
   isDarkMode: boolean;
   routeType: RouteType | null;
@@ -401,14 +385,13 @@ export default function LandingPage() {
       className="min-h-screen font-sans antialiased transition-colors duration-200 w-full overflow-x-hidden flex flex-col justify-between"
       style={{ backgroundColor: canvasBg, color: textPrimary }}
     >
-      // Find this tag:
-<header
-  className="fixed top-0 left-0 right-0 h-auto py-4 md:h-24 border-b z-[99999] backdrop-blur-[12px] transition-colors duration-200"
-  style={{
-    backgroundColor: d ? "#090D16" : "#FFFFFF", // Replaced slate-900 rgba with crisp footer background variables
-    borderColor: secondaryBorder
-  }}
->
+      <header
+        className="fixed top-0 left-0 right-0 h-auto py-4 md:h-24 border-b z-[99999] backdrop-blur-[12px] transition-colors duration-200"
+        style={{
+          backgroundColor: d ? "#090D16" : "#FFFFFF",
+          borderColor: secondaryBorder
+        }}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-full flex items-center justify-between relative">
           <Link href="/" className="inline-block cursor-pointer shrink-0">
             <GlydnWordmark isDarkMode={d} />
@@ -550,7 +533,7 @@ export default function LandingPage() {
           </h1>
 
           <p style={{ color: secondaryText }} className="text-xs sm:text-sm md:text-base font-medium leading-relaxed max-w-xl">
-            Instant booking, real-time tracking, accurate gliding, enjoy your flight.
+            Asset-backed flight-style pre-booking transportation engine. Select deployment corridor target below.
           </p>
         </div>
 
@@ -593,22 +576,22 @@ export default function LandingPage() {
                   style={{ borderColor: secondaryBorder }}
                 >
                   {(["one-way", "round"] as TripMode[]).map(mode => (
-  <button
-    key={mode}
-    onClick={() => {
-      setTripMode(mode);
-      setRouteType(null);
-    }}
-    style={{
-      backgroundColor: tripMode === mode ? actionBtnBg : "transparent",
-      color: tripMode === mode ? actionBtnText : secondaryText,
-      borderColor: tripMode === mode ? actionBtnBg : secondaryBorder
-    }}
-    className="flex-1 text-center py-2 text-[11px] uppercase tracking-widest font-bold border rounded-sm transition-all outline-none"
-  >
-    {mode === "one-way" ? "One-Way" : "Round"}
-  </button>
-))}
+                    <button
+                      key={mode}
+                      onClick={() => {
+                        setTripMode(mode);
+                        setRouteType(null);
+                      }}
+                      style={{
+                        backgroundColor: tripMode === mode ? actionBtnBg : "transparent",
+                        color: tripMode === mode ? actionBtnText : secondaryText,
+                        borderColor: tripMode === mode ? actionBtnBg : secondaryBorder
+                      }}
+                      className="flex-1 text-center py-2 text-[11px] uppercase tracking-widest font-bold border rounded-sm transition-all outline-none"
+                    >
+                      {mode === "one-way" ? "One-Way" : "Round"}
+                    </button>
+                  ))}
                 </div>
 
                 {tripMode !== null && (
@@ -618,27 +601,17 @@ export default function LandingPage() {
                 )}
 
                 {tripMode !== null && routeType !== null && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                    <div className="relative flex items-center">
-                      <div className="absolute left-3 pointer-events-none">
-                        <CalendarIcon />
-                      </div>
-                      <input
-                        type="date"
-                        style={{ borderColor: secondaryBorder, color: textPrimary }}
-                        className="w-full text-[11px] font-mono pl-9 pr-2 py-2.5 bg-transparent border rounded-sm outline-none focus:border-slate-400 uppercase"
-                      />
-                    </div>
-                    <div className="relative flex items-center">
-                      <div className="absolute left-3 pointer-events-none">
-                        <ClockIcon />
-                      </div>
-                      <input
-                        type="time"
-                        style={{ borderColor: secondaryBorder, color: textPrimary }}
-                        className="w-full text-[11px] font-mono pl-9 pr-2 py-2.5 bg-transparent border rounded-sm outline-none focus:border-slate-400 uppercase"
-                      />
-                    </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      style={{ borderColor: secondaryBorder, color: textPrimary }}
+                      className="w-full text-[11px] font-mono px-3 py-2 bg-transparent border rounded-sm outline-none uppercase"
+                    />
+                    <input
+                      type="time"
+                      style={{ borderColor: secondaryBorder, color: textPrimary }}
+                      className="w-full text-[11px] font-mono px-3 py-2 bg-transparent border rounded-sm outline-none uppercase"
+                    />
                   </div>
                 )}
 
@@ -693,6 +666,16 @@ export default function LandingPage() {
                     Register
                   </a>
                 </div>
+
+                {/* == INTEGRATED SYSTEM METRICS STATUS PANEL FROM OPTION 2 == */}
+                <div 
+                  className="mt-4 pt-4 border-t font-mono text-[10px] flex justify-between items-center transition-colors duration-200"
+                  style={{ borderColor: secondaryBorder, color: d ? "#475569" : "#94A3B8" }}
+                >
+                  <span>SPATIAL MATRIX: VINCENTY ENFORCED</span>
+                  <span className="text-emerald-500 animate-pulse">● CORE ONLINE</span>
+                </div>
+
               </div>
             </div>
           </div>
@@ -708,7 +691,6 @@ export default function LandingPage() {
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12">
           <div className="grid grid-cols-1 md:grid-cols-5 gap-8 items-start">
-            
             <div className="md:col-span-2 space-y-3">
               <GlydnWordmark isDarkMode={d} />
               <p style={{ color: secondaryText }} className="text-[11px] font-mono leading-relaxed max-w-xs lowercase tracking-wide">
@@ -747,16 +729,13 @@ export default function LandingPage() {
                 <li><a href="/data" className="transition hover:opacity-80 block py-0.5">Data</a></li>
               </ul>
             </div>
-
           </div>
 
-          {/* Sub-footer Branding line */}
           <div className="mt-12 pt-6 border-t flex flex-col sm:flex-row items-center justify-between gap-4" style={{ borderColor: secondaryBorder }}>
             <p style={{ color: d ? "#475569" : "#94A3B8" }} className="text-[10px] font-mono m-0">
               © {new Date().getFullYear()} GLYDN. All rights reserved.
             </p>
             
-            {/* Extreme right navigation links */}
             <div className="flex items-center gap-6 font-mono text-[11px] uppercase tracking-wider">
               <a href="/dashboard" className="transition-colors hover:opacity-80 font-bold" style={{ color: secondaryText }}>
                 Rider

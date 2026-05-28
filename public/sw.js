@@ -1,119 +1,97 @@
-/// <reference lib="webworker" />
+const CACHE_NAME = "glydn-v1";
+const STATIC_ASSETS = ["/", "/driver", "/offline.html"];
+const TELEMETRY_SYNC_TAG = "glydn-telemetry-sync";
 
-const TILE_CACHE = 'glydn-tiles-v1';
-const STATIC_CACHE = 'glydn-static-v1';
-const SELF_ORIGIN = self.location.origin;
-
-const TILE_URL_PATTERNS = [
-  /demotiles\.maplibre\.org/,
-  /openstreetmap\.org\/tiles/,
-  /tile\.openstreetmap\.org/,
-  /basemaps\.cartocdn\.com/,
-];
-
-self.addEventListener('install', (e) => {
-  e.waitUntil(self.skipWaiting());
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+  );
+  self.skipWaiting();
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      )
+    )
+  );
+  self.clients.claim();
 });
 
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
 
-  // CRITICAL: Pass through all cross-origin requests untouched (Fixes Korapay Blockage)
-  if (url.origin !== SELF_ORIGIN && !TILE_URL_PATTERNS.some((p) => p.test(url.href))) {
-    return;
-  }
-
-  const isTile = TILE_URL_PATTERNS.some((p) => p.test(url.href));
-  if (isTile) {
-    e.respondWith(tileStrategy(e.request));
-    return;
-  }
-
-  if (url.pathname.startsWith('/api/geocode')) {
-    e.respondWith(networkFirstWithCache(e.request, STATIC_CACHE));
-    return;
-  }
-
-  // ── PATCHED LOGIC FOR SECURE BACKGROUND TRACKING SYNC ────────────────────
-  if (url.pathname.includes('/api/tracking/sync')) {
-    e.respondWith(
-      (async () => {
-        try {
-          // Clone the original request headers to prevent mutability conflicts
-          const modifiedHeaders = new Headers(e.request.headers);
-          
-          // Inject the authorization token matching process.env.TRACKING_API_SECRET
-          const token = process.env.NEXT_PUBLIC_TRACKING_API_SECRET || '';
-          if (token) {
-            modifiedHeaders.set('Authorization', `Bearer ${token}`);
-          }
-
-          // Generate a custom authorized request instance
-          const authorizedRequest = new Request(e.request, {
-            headers: modifiedHeaders,
-            mode: 'same-origin'
-          });
-
-          // Dispatch the authenticated request onto the next.js api handler
-          const serverResponse = await fetch(authorizedRequest);
-          return serverResponse;
-        } catch (error) {
-          // Graceful fallback to offline telemetry queue status if request fails
-          return new Response(
-            JSON.stringify({ status: 'queued', message: 'Offline sync active' }),
-            {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' },
-            }
-          );
-        }
-      })()
-    );
-    return;
-  }
-});
-
-async function tileStrategy(req) {
-  const cache = await caches.open(TILE_CACHE);
-  const matched = await cache.match(req);
-  if (matched) return matched;
-  try {
-    const res = await fetch(req);
-    if (res.status === 200) cache.put(req, res.clone());
-    return res;
-  } catch {
-    return new Response(new ArrayBuffer(0), { status: 404 });
-  }
-}
-
-async function networkFirstWithCache(req, cacheName) {
-  const cache = await caches.open(cacheName);
-  try {
-    const res = await fetch(req);
-    if (res.status === 200) cache.put(req, res.clone());
-    return res;
-  } catch {
-    const matched = await cache.match(req);
-    return (
-      matched ||
-      new Response(
-        JSON.stringify({ error: 'Device connection completely offline' }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } }
+  if (url.host.includes("supabase.co") || url.pathname.startsWith("/api/")) {
+    event.respondWith(
+      fetch(event.request).catch(() =>
+        caches.match(event.request).then((r) => r ?? Response.error())
       )
     );
+    return;
   }
-}
 
-self.addEventListener('sync', (e) => {
-  if (e.tag === 'glydn-location-sync') {
-    e.waitUntil(flushOfflineTelemetryQueue());
+  event.respondWith(
+    caches.match(event.request).then(
+      (cached) => cached ?? fetch(event.request)
+    )
+  );
+});
+
+self.addEventListener("sync", (event) => {
+  if (event.tag === TELEMETRY_SYNC_TAG) {
+    event.waitUntil(flushTelemetryQueue());
   }
 });
 
-async function flushOfflineTelemetryQueue() {
-  console.info('[Glydn SW] Sync engine triggered');
+async function flushTelemetryQueue() {
+  const db = await openDB("glydn_offline", 1);
+  const points = await getAllAndClear(db, "telemetry_queue");
+  if (!points.length) return;
+
+  const clients = await self.clients.matchAll({ type: "window" });
+  for (const client of clients) {
+    client.postMessage({ type: "FLUSH_TELEMETRY", points });
+  }
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "PING") {
+    event.source?.postMessage({ type: "PONG", ts: Date.now() });
+  }
+  if (event.data?.type === "REGISTER_SYNC") {
+    self.registration.sync
+      .register(TELEMETRY_SYNC_TAG)
+      .catch(() => {});
+  }
+});
+
+function openDB(name, version) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, version);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("telemetry_queue")) {
+        db.createObjectStore("telemetry_queue", { keyPath: "timestamp" });
+      }
+    };
+  });
+}
+
+function getAllAndClear(db, storeName) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    const store = tx.objectStore(storeName);
+    const getAll = store.getAll();
+    getAll.onsuccess = () => {
+      const records = getAll.result;
+      store.clear();
+      tx.oncomplete = () => resolve(records);
+    };
+    getAll.onerror = () => reject(getAll.error);
+    tx.onerror = () => reject(tx.error);
+  });
 }

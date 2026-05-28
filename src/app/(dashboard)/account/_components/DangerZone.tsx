@@ -1,15 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { signOut } from '@/lib/auth/actions';
+import { logOut } from '@/lib/auth/actions';
 
 export default function DangerZone() {
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading]       = useState(false);
 
-  async function handleSignOutAll() {
+  async function handleLogOutAll() {
     setLoading(true);
-    await signOut();
+    await logOut();
   }
 
   return (
@@ -18,7 +18,7 @@ export default function DangerZone() {
 
       <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-4 space-y-3">
         <div>
-          <p className="text-sm font-medium">Sign out of all sessions</p>
+          <p className="text-sm font-medium">Log out of all sessions</p>
           <p className="text-xs text-muted-foreground mt-0.5">
             This will immediately invalidate all active sessions across all devices.
           </p>
@@ -30,7 +30,7 @@ export default function DangerZone() {
             onClick={() => setConfirming(true)}
             className="rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
           >
-            Sign out everywhere
+            Log out everywhere
           </button>
         )}
 
@@ -46,11 +46,11 @@ export default function DangerZone() {
             </button>
             <button
               type="button"
-              onClick={handleSignOutAll}
+              onClick={handleLogOutAll}
               disabled={loading}
               className="flex-1 rounded-md bg-destructive px-3 py-1.5 text-xs font-semibold text-white hover:bg-destructive/90 transition-colors disabled:opacity-50"
             >
-              {loading ? 'Signing out…' : 'Confirm'}
+              {loading ? 'Logging out…' : 'Confirm'}
             </button>
           </div>
         )}
