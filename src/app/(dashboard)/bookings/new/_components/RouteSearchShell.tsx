@@ -2,7 +2,33 @@
 
 import { useState } from 'react';
 import type { RouteRecord } from '@/lib/booking-engine';
-import { SeatClass, TripType, LuggageTier } from '@/lib/pricingEngine';
+
+// ---------------------------------------------------------------------------
+// Domain type declarations — string-union enumerations mapped cleanly inline
+// ---------------------------------------------------------------------------
+export const SeatClass = {
+  ECONOMY: 'economy',
+  BUSINESS: 'business',
+  FIRST: 'first',
+  PREMIUM_ECONOMY: 'premium_economy',
+} as const;
+export type SeatClass = (typeof SeatClass)[keyof typeof SeatClass];
+
+export const TripType = {
+  ONE_WAY: 'one_way',
+  ROUND_TRIP: 'round_trip',
+  MULTI_CITY: 'multi_city',
+} as const;
+export type TripType = (typeof TripType)[keyof typeof TripType];
+
+export const LuggageTier = {
+  NONE: 'none',
+  CABIN: 'cabin',
+  CHECKED: 'checked',
+  EXTRA: 'extra',
+} as const;
+export type LuggageTier = (typeof LuggageTier)[keyof typeof LuggageTier];
+
 import RouteSelector from './RouteSelector';
 import BookingOptionsForm from './BookingOptionsForm';
 import FareSummary from './FareSummary';
