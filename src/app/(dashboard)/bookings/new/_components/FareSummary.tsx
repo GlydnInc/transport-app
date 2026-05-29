@@ -49,7 +49,7 @@ export default function FareSummary({
   const breakdown = computeFare({
     vehicleModel: draft.route.vehicle_model,
     passengerCount: draft.passengerCount,
-  } as any);
+  } as any) as any;
 
   async function handleConfirmAndPay() {
     setError(null);
