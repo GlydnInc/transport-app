@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { register } from '@/lib/auth/actions';
+import { signUp } from '@/lib/auth/actions';
 
 export default function RegistrationForm() {
   const router = useRouter();
@@ -20,7 +20,7 @@ export default function RegistrationForm() {
     const password = form.get('password') as string;
     const fullName = form.get('fullName') as string;
 
-    const result = await registration(email, password, fullName);
+    const result = await signUp(email, password, fullName);
 
     if (!result.success) {
       setError(result.error ?? 'Registration failed.');

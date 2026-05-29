@@ -31,7 +31,7 @@ export default async function DashboardPage() {
           Welcome back{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}
         </h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Here's a summary of your Glydn account.
+          Here&apos;s a summary of your Glydn account.
         </p>
       </div>
 

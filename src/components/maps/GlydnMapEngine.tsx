@@ -135,7 +135,7 @@ export default function GlydnMapEngine() {
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: \`https://api.maptiler.com/maps/\${isDark ? "dataviz-dark" : "streets"}/style.json?key=\${process.env.NEXT_PUBLIC_MAPTILER_KEY ?? ""}\`,
+      style: `https://api.maptiler.com/maps/${isDark ? "dataviz-dark" : "streets"}/style.json?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY ?? ""}`,
       center: LAGOS_CENTER,
       zoom: INITIAL_ZOOM,
       attributionControl: false,
@@ -386,7 +386,7 @@ export default function GlydnMapEngine() {
         {routeLoading && (
           <div
             className="rounded-md px-4 py-2 text-xs text-center"
-            style={{ background: overlayBg, color: overlayText, border: \`1px solid \${overlayBorder}\` }}
+            style={{ background: overlayBg, color: overlayText, border: `1px solid ${overlayBorder}` }}
           >
             Calculating routeâ¦
           </div>
@@ -402,7 +402,7 @@ export default function GlydnMapEngine() {
         {!routeLoading && !routeError && route && distanceKm && durationMin && (
           <div
             className="rounded-md px-4 py-2 text-xs flex justify-between items-center"
-            style={{ background: overlayBg, color: overlayText, border: \`1px solid \${overlayBorder}\` }}
+            style={{ background: overlayBg, color: overlayText, border: `1px solid ${overlayBorder}` }}
           >
             <span style={{ color: theme.routeLine, fontWeight: 700 }}>
               {distanceKm} km
@@ -462,7 +462,7 @@ function SearchField({
         className="flex items-center rounded-md px-3 py-2 gap-2"
         style={{
           background: overlayBg,
-          border: \`1px solid \${overlayBorder}\`,
+          border: `1px solid ${overlayBorder}`,
           boxShadow: "0 2px 12px rgba(0,0,0,0.25)",
         }}
       >
@@ -495,7 +495,7 @@ function SearchField({
           className="absolute left-0 right-0 mt-1 rounded-md overflow-hidden z-20"
           style={{
             background: overlayBg,
-            border: \`1px solid \${overlayBorder}\`,
+            border: `1px solid ${overlayBorder}`,
             boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
             maxHeight: "220px",
             overflowY: "auto",
@@ -508,7 +508,7 @@ function SearchField({
               style={{
                 color: overlayText,
                 background: hovered === loc.id ? suggestionHover : "transparent",
-                borderBottom: \`1px solid \${overlayBorder}20\`,
+                borderBottom: `1px solid ${overlayBorder}20`,
               }}
               onMouseEnter={() => setHovered(loc.id)}
               onMouseLeave={() => setHovered(null)}

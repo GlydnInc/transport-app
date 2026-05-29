@@ -49,6 +49,17 @@ export type HolidayWindow =
   | 'FUTURE_GOVERNMENT_DECLARED'
   | 'NONE';
 
+export interface Pipeline11StepInput {
+  routeClass: VehicleClass;
+  serviceCategory: ServiceCategory;
+  baseFareKobo: number;
+  proximityBps: number;
+  holidayBps: number;
+  trafficSurchargeKobo: number;
+  hasManualOverride: boolean;
+  badgeDiscountBps: number;
+}
+
 export interface PricingInput {
   vehicleClass: VehicleClass;
   serviceCategory: ServiceCategory;
@@ -578,4 +589,14 @@ export function execute11StepPipeline(input: Pipeline11StepInput): PipelineResul
     step10_leviesKobo: s10_levies,
     step11_finalInvoiceKobo: s11_finalInvoice
   };
+}
+
+export const DEFAULT_OVERRIDES = {
+  surgeMultiplier: 1.0,
+  manualFeeKobo: 0,
+  isActive: true
+};
+
+export function estimateFare(input: PricingInput): number {
+  return Number(computeFare(input).grandTotalKobo);
 }

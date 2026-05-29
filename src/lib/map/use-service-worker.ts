@@ -6,7 +6,7 @@ console.log('🚀 use-service-worker.ts loaded');
 export function useServiceWorker() {
   useEffect(() => {
     console.log('🔍 useServiceWorker hook fired');
-    if ('serviceWorker' in navigator) {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       requestIdleCallback(() => {
         console.log('🔍 Attempting SW registration...');
         navigator.serviceWorker.register('/sw.js')

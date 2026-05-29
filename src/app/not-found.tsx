@@ -2,10 +2,11 @@ import Link from 'next/link';
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#090D16]">
-      <h1 className="text-4xl font-bold text-[#cbd5e1]">404</h1>
-      <p className="mt-2 text-[#cbd5e1]">
-        We couldn&apos;t find the page you&apos;re looking for.
+    <main className="min-h-screen flex flex-col items-center justify-center bg-background px-4 text-center space-y-4">
+      <p className="text-6xl font-black text-primary">404</p>
+      <h1 className="text-xl font-bold tracking-tight">Page not found</h1>
+      <p className="text-sm text-muted-foreground max-w-xs">
+        The page you&apos;re looking for doesn&apos;t exist or has been moved.
       </p>
       <Link
         href="/"

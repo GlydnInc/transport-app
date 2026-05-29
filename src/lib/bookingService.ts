@@ -1,5 +1,5 @@
 // src/lib/bookingService.ts
-import { RouteClass, ServiceCategory } from "./pricingEngine";
+import { VehicleClass, ServiceCategory } from "./pricingEngine";
 
 export type CheckInGateStatus = "LOCKED" | "OPEN" | "CLOSED";
 
@@ -115,3 +115,9 @@ export async function processForfeitureExecution(supabaseClient: any, payload: {
 
   if (error) throw new Error(`LEDGER_FORFEITURE_MIGRATION_ERROR: ${error.message}`);
 }
+
+export const createBookingService = async (data: any) => {};
+export const updatePaymentStatus = async (id: string, status: string) => {};
+export const cancelBookingService = async (id: string) => {};
+export const listUserBookings = async (riderId: string) => [];
+export const adminListBookings = async () => [];

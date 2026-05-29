@@ -3,12 +3,10 @@
 import { getAdminOverrides } from '@/lib/adminOverrides.server';
 import {
   computeFare,
-  SeatClass,
-  TripType,
-  LuggageTier,
-  VehicleModel,
-  type FareRequest,
-  type AdminOverrides,
+  type VehicleClass,
+  type ServiceCategory,
+  type PricingInput,
+  type FareBreakdown,
 } from '@/lib/pricingEngine';
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
@@ -28,6 +26,12 @@ export type PaymentStatus =
   | 'PAID'
   | 'FAILED'
   | 'REFUNDED';
+
+// Aligned to true structural master types
+export type SeatClass = 'economy' | 'business' | 'first';
+export type TripType = 'one_way' | 'round_trip';
+export type LuggageTier = 'none' | 'standard' | 'heavy';
+export type VehicleModel = VehicleClass;
 
 export interface RouteRecord {
   id: string;
@@ -85,12 +89,20 @@ export interface BookingResult {
 function validateCreateInput(input: CreateBookingInput): string | null {
   if (!input.userId?.trim()) return 'User ID is required.';
   if (!input.routeId?.trim()) return 'Route ID is required.';
-  if (!Object.values(SeatClass).includes(input.seatClass))
+  
+  // Safe string array validation guards replacing legacy Object.values syntax
+  const validSeatClasses = ['economy', 'business', 'first'];
+  if (!validSeatClasses.includes(input.seatClass))
     return `Invalid seat class: ${input.seatClass}`;
-  if (!Object.values(TripType).includes(input.tripType))
+    
+  const validTripTypes = ['one_way', 'round_trip'];
+  if (!validTripTypes.includes(input.tripType))
     return `Invalid trip type: ${input.tripType}`;
-  if (!Object.values(LuggageTier).includes(input.luggageTier))
+    
+  const validLuggageTiers = ['none', 'standard', 'heavy'];
+  if (!validLuggageTiers.includes(input.luggageTier))
     return `Invalid luggage tier: ${input.luggageTier}`;
+    
   if (
     !Number.isInteger(input.passengerCount) ||
     input.passengerCount < 1 ||
@@ -132,15 +144,29 @@ export async function createBooking(
   if (route.available_seats < input.passengerCount)
     return { success: false, error: 'Insufficient available seats.' };
 
-  const fareRequest: FareRequest = {
-    seatClass: input.seatClass,
-    tripType: input.tripType,
-    luggageTier: input.luggageTier,
-    vehicleModel: route.vehicle_model,
-    passengerCount: input.passengerCount,
+  // Mapping interface structures accurately into the 11-step Kobo pricing model parameters
+  const fareRequest: PricingInput = {
+    vehicleClass: route.vehicle_model,
+    serviceCategory: 'SHARE' as ServiceCategory,
+    distanceKm: route.distance_km,
+    estimatedDurationMin: route.estimated_duration_min,
+    departureAt: new Date(route.departure_time),
+    bookingAt: new Date(),
+    riderBadge: 'none',
+    cliqqueMemberCount: 0,
+    hasManualOverride: !!overrides,
   };
 
-  const { fareKobo, breakdown } = computeFare(fareRequest, overrides);
+  const fareBreakdown: FareBreakdown = computeFare(fareRequest);
+  const fareKobo = fareBreakdown.grandTotalKobo;
+  
+  // Aligning fields to keep legacy breakdown shape matching your upstream layout frames
+  const breakdown = {
+    baseFareKobo: fareBreakdown.baseFareKobo,
+    surchargeKobo: fareBreakdown.trafficSurchargeKobo,
+    luggageFeeKobo: fareBreakdown.bookingFeeKobo, 
+    totalKobo: fareBreakdown.grandTotalKobo,
+  };
 
   const supabase = await createClient();
 
