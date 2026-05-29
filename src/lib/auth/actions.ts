@@ -75,3 +75,10 @@ export async function updatePassword(
   revalidatePath('/', 'layout');
   return { success: true };
 }
+
+// Add to the bottom of lib/auth/actions.ts
+export async function logOut(): Promise<void> {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect('/login');
+}

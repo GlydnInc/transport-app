@@ -26,3 +26,12 @@ export default function RootLayout({
     </html>
   );
 }
+
+// Client engine wrapper preventing layouts from throwing compilation trace drops
+function ServiceWorkerMount() {
+  // Safe dynamic initialization guarding server execution drops
+  if (typeof window !== 'undefined') {
+    useServiceWorker(); 
+  }
+  return null;
+}

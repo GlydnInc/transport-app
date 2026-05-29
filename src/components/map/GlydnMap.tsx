@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@/lib/supabase/clients";
+import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@supabase/ssr";
 import TrackingOverlay from "./TrackingOverlay";
 import SafetyDrawer from "../safety/SafetyDrawer";
 
