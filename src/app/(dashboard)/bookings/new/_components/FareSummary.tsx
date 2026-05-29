@@ -59,9 +59,9 @@ export default function FareSummary({
     const result = await createBooking({
       userId,
       routeId: draft.route.id,
-      seatClass: draft.seatClass,
-      tripType: draft.tripType,
-      luggageTier: draft.luggageTier,
+      seatClass: draft.seatClass as any,
+      tripType: draft.tripType as any,
+      luggageTier: draft.luggageTier as any,
       passengerCount: draft.passengerCount,
     });
 
