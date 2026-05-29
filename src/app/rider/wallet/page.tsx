@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs";
-import { calculateFare, RouteClass } from "@/lib/pricingEngine";
+import { computeFare, RouteClass } from "@/lib/pricingEngine";
 import {
   Wallet, ArrowUpRight, ArrowDownLeft, Receipt, ChevronRight, Plus
 } from "lucide-react";
@@ -59,7 +59,7 @@ export default function WalletPage() {
         </p>
         <div className="space-y-2">
           {RECENT_RIDES.map((ride) => {
-            const fareData = calculateFare({
+            const fareData = computeFare({
               baseRouteFarePence: ride.basePence,
               bookedSeats: 1,
               totalSeats: 4,

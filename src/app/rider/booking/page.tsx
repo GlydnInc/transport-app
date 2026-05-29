@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { createBookingService } from '@/lib/bookingService';
+import { createBooking } from '@/lib/bookingService';
 import { debitWalletForBooking, getWallet } from '@/lib/transactionLogic';
 import { computeFare, DEFAULT_OVERRIDES } from '@/lib/pricingEngine';
 import type { RouteRecord, BookingRecord } from '@/lib/booking-engine';
@@ -308,7 +308,7 @@ export default function RiderBookingPage() {
   async function handleConfirm() {
     if (!userId || !draft.route || !breakdown) return;
     setSubmitting(true);
-    const bookingResult = await createBookingService({
+    const bookingResult = await createBooking({
       userId,
       routeId: draft.route.id,
       seatClass: draft.seatClass!,
