@@ -47,7 +47,6 @@ export default function FareSummary({
   // Compute fare client-side for display using default overrides
   // Server will recompute against live admin overrides on createBooking
   const breakdown = computeFare({
-    luggageTier: draft.luggageTier,
     vehicleModel: draft.route.vehicle_model,
     passengerCount: draft.passengerCount,
   });
