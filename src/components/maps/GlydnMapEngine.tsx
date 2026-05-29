@@ -30,7 +30,7 @@ type PinKey = "origin" | "destination";
 const LAGOS_CENTER: [number, number] = [3.3792, 6.5244]; // [lng, lat]
 const INITIAL_ZOOM = 12;
 
-// Day/Night palette â€” zero pure-white in night mode
+// Day/Night palette â” zero pure-white in night mode
 const PALETTE = {
   day: {
     routeLine: "#f59e0b",    // amber-500
@@ -48,7 +48,7 @@ const PALETTE = {
     pinOrigin: "#f59e0b",
     pinDestination: "#fbbf24",
     searchBg: "#090D16",        // obsidian base
-    searchText: "#cbd5e1",      // slate-300 â€” no white
+    searchText: "#cbd5e1",      // slate-300 â” no white
     searchBorder: "#334155",    // slate-700
     suggestionHover: "#1e293b", // slate-800
   },
@@ -151,7 +151,7 @@ export default function GlydnMapEngine() {
     );
 
     map.on("load", () => {
-      // Route source â€” empty initially
+      // Route source â” empty initially
       map.addSource(ROUTE_SOURCE_ID, {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -343,7 +343,7 @@ export default function GlydnMapEngine() {
         {/* Origin input */}
         <SearchField
           pinKey="origin"
-          placeholder="Pickup locationâ€¦"
+          placeholder="Pickup locationâ¦"
           value={origin.query}
           suggestions={origin.suggestions}
           loading={origin.loading}
@@ -364,7 +364,7 @@ export default function GlydnMapEngine() {
         {/* Destination input */}
         <SearchField
           pinKey="destination"
-          placeholder="Drop-off locationâ€¦"
+          placeholder="Drop-off locationâ¦"
           value={destination.query}
           suggestions={destination.suggestions}
           loading={destination.loading}
@@ -388,7 +388,7 @@ export default function GlydnMapEngine() {
             className="rounded-md px-4 py-2 text-xs text-center"
             style={{ background: overlayBg, color: overlayText, border: \`1px solid \${overlayBorder}\` }}
           >
-            Calculating routeâ€¦
+            Calculating routeâ¦
           </div>
         )}
         {routeError && (
@@ -484,7 +484,7 @@ function SearchField({
         />
         {loading && (
           <span className="text-xs opacity-50" style={{ color: overlayText }}>
-            â€¦
+            â¦
           </span>
         )}
       </div>
@@ -514,7 +514,7 @@ function SearchField({
               onMouseLeave={() => setHovered(null)}
               onMouseDown={() => onSelect(loc)}
             >
-              <span style={{ color: accentColor }} className="mr-2">â€º</span>
+              <span style={{ color: accentColor }} className="mr-2">âº</span>
               {loc.displayName}
             </li>
           ))}
