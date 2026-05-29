@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { calculateFare, RouteClass } from '@/lib/pricingEngine';
+import { estimateFare, RouteClass } from '@/lib/pricingEngine';
 import { SeatPosition } from '@/lib/bookingService';
 import { Car, Landmark, Armchair, HelpCircle } from 'lucide-react';
 
@@ -31,7 +31,7 @@ export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashbo
 
   // Active configuration evaluation via pricing module
   const currentConfig = CLASSES.find((c) => c.id === selectedClass) ?? CLASSES[0];
-  const pricingResult = calculateFare({
+  const pricingResult = estimateFare({
     baseRouteFarePence: currentConfig.base,
     bookedSeats: bookedSeatsCount,
     totalSeats: 4,

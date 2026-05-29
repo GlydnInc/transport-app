@@ -8,7 +8,7 @@ import {
   drainOfflineQueue,
   getOfflineQueueLength,
 } from "@/lib/offline-storage";
-import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@/lib/supabase/clients";
+import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@supabase/ssr";
 
 export type TrackerStatus = "idle" | "acquiring" | "active" | "offline" | "error";
 
