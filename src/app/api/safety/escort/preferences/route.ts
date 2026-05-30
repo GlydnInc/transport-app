@@ -53,7 +53,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized context boundary' }, { status: 401 });
 
   // == MODIFICATION: STRICT PAYLOAD WRAPPER FROM CODE 2 ==
-  let body: Partial<EscortPreferences>;
+  let body: Partial<EscortPreferences> & Record<string, any>;
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: 'Malformed JSON payload sequence' }, { status: 400 }); }
 
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   // == MODIFICATION: DATABASE-VERIFIED PAYLOAD MAPPING FROM CODE 2 ==
-  const mappedResult: EscortPreferences = {
+  const mappedResult: EscortPreferences & Record<string, any> = {
     id:                    data.id,
     userId:                data.user_id,
     enabled:               data.enabled,
