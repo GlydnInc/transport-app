@@ -61,10 +61,10 @@ export async function GET(req: NextRequest) {
         status as BookingRecord['booking_status'] | undefined
       );
       if (!result.success)
-        return NextResponse.json({ error: result.error }, { status: 500 });
+        return NextResponse.json({ error: result.message || 'Failed to list bookings.' }, { status: 500 });
 
       return NextResponse.json(
-        { bookings: result.bookings, limit, offset },
+        { bookings: result.data || [], limit, offset },
         { status: 200 }
       );
     }
@@ -118,6 +118,8 @@ export async function POST(req: NextRequest) {
       [key: string]: any;
     };
 
+    const body = rawBody as Partial<CreateBookingPayload> & { userId?: string };
+
     const {
       userId:        bodyUserId,
       routeId,
@@ -125,7 +127,7 @@ export async function POST(req: NextRequest) {
       tripType,
       luggageTier,
       passengerCount,
-    } = body as Partial<CreateBookingPayload>;
+    } = body;
 
     // Service role may supply userId in body for mobile clients
     const resolvedUserId = isService ? (bodyUserId ?? null) : userId;
