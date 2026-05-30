@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse }   from 'next/server';
 import { createRouteHandlerClient }    from '@supabase/auth-helpers-nextjs';
 import { cookies }                     from 'next/headers';
-import type { EscortRecordingMode }    from '@/lib/safety/types';
+const mode = body.mode as 'audio' | 'video' | 'instinct' | any;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const supabase = createRouteHandlerClient({ cookies });
