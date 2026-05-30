@@ -207,7 +207,7 @@ export default function AdminDispatchDashboard() {
     updatePayload.updated_at = new Date().toISOString();
 
     const { error } = await supabase
-      .from("vehicle_schedules")
+      .from("vehicle_schedules" as any)
       .update(updatePayload)
       .eq("id", id);
 
@@ -220,7 +220,7 @@ export default function AdminDispatchDashboard() {
 
   const forceAbortTrip = async (id: string) => {
     const { error } = await supabase
-      .from("vehicle_schedules")
+      .from("vehicle_schedules" as any)
       .update({
         status: "ABORTED",
         updated_at: new Date().toISOString(),
