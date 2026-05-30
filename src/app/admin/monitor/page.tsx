@@ -346,9 +346,9 @@ export default function AdminMonitorPage() {
           .limit(MAX_EXCEPTIONS),
       ]);
 
-      if (sosRes.data) setSosEscalations(sosRes.data as SOSEscalation[]);
-      if (pingRes.data) setGeodesicPings(pingRes.data as GeodesicPing[]);
-      if (excRes.data) setSecurityExceptions(excRes.data as SecurityException[]);
+      if (sosRes.data) setSosEscalations((sosRes.data as unknown) as SOSEscalation[]);
+      if (pingRes.data) setGeodesicPings((pingRes.data as unknown) as GeodesicPing[]);
+      if (excRes.data) setSecurityExceptions((excRes.data as unknown) as SecurityException[]);
       setStreamConnected(true);
       tickNow();
     }
