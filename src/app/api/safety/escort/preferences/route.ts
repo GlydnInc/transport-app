@@ -26,7 +26,7 @@ export async function GET(): Promise<NextResponse> {
 
   const mappedPrefs: EscortPreferences | null = data ? {
     id:                    data.id,
-    userId:                data.user_id,
+    user_id:               data.user_id,
     enabled:               data.enabled,
     activationScope:       data.activation_scope,
     preferredMode:         data.preferred_mode,
