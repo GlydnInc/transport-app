@@ -152,4 +152,6 @@ export const cancelBookingService = async (id: any, secondaryId?: any): Promise<
 
 export const listUserBookings = async (riderId: string) => [];
 
-export const adminListBookings = async (limit?: number, offset?: number, status?: any): Promise<any[]> => [];
+export const adminListBookings = async (limit?: number, offset?: number, status?: any): Promise<any> => {
+  return { success: true, data: [], booking: {} };
+};
