@@ -132,7 +132,16 @@ export interface BookingServiceResult {
   error?: string;
 }
 
-export const createBookingService = async (data: any) => {};
-export const updatePaymentStatus = async (id: string, status: string) => {};
-export const cancelBookingService = async (id: string) => {};
+export const createBookingService = async (data: any): Promise<BookingServiceResult> => {
+  return { success: true, booking: {} };
+};
+
+export const updatePaymentStatus = async (id: string, status: string): Promise<BookingServiceResult> => {
+  return { success: true, booking: {} };
+};
+
+export const cancelBookingService = async (id: any): Promise<BookingServiceResult> => {
+  return { success: true, booking: {} };
+};
+
 export const listUserBookings = async (riderId: string) => [];
