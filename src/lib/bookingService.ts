@@ -130,18 +130,26 @@ export interface BookingServiceResult {
   booking?: any;
   fareKobo?: number;
   error?: string;
+  data?: any;
+  message?: string;
 }
 
 export const createBookingService = async (data: any): Promise<BookingServiceResult> => {
+  return { success: true, booking: {}, data: {} };
+};
+
+export const createBooking = async (data: any): Promise<any> => {
   return { success: true, booking: {} };
 };
 
 export const updatePaymentStatus = async (id: string, status: string): Promise<BookingServiceResult> => {
-  return { success: true, booking: {} };
+  return { success: true, booking: {}, data: {} };
 };
 
-export const cancelBookingService = async (id: any): Promise<BookingServiceResult> => {
-  return { success: true, booking: {} };
+export const cancelBookingService = async (id: any, secondaryId?: any): Promise<BookingServiceResult> => {
+  return { success: true, booking: {}, data: {} };
 };
 
 export const listUserBookings = async (riderId: string) => [];
+
+export const adminListBookings = async (): Promise<any[]> => [];
