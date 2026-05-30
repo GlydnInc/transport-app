@@ -108,7 +108,16 @@ export async function POST(req: NextRequest) {
     if (!rawBody)
       return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
 
-    const body = rawBody as Partial<CreateBookingPayload> & { userId?: string };
+    const body = rawBody as {
+      userId?: string;
+      routeId?: string;
+      seatClass?: any;
+      tripType?: any;
+      luggageTier?: any;
+      passengerCount?: number;
+      [key: string]: any;
+    };
+
     const {
       userId:        bodyUserId,
       routeId,
