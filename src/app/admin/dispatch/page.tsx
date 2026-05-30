@@ -127,7 +127,7 @@ export default function AdminDispatchDashboard() {
 
       // Pull accompanying manifest snapshots targeting financial bounds
       const { data: manifestData, error: mfErr } = await supabase
-        .from("trip_manifests")
+        .from("trip_manifests" as any)
         .select(
           `
           id, schedule_id, total_passengers, actual_distance_km, actual_duration_min,
