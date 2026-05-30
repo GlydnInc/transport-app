@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
       tripType,
       luggageTier,
       passengerCount: passengerCount!,
-    });
+    }) as any;
 
     if (!result.success)
       return NextResponse.json({ error: result.error }, { status: 422 });
