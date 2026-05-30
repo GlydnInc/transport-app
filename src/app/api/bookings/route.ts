@@ -104,16 +104,16 @@ export async function POST(req: NextRequest) {
     if (!userId && !isService)
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
 
-    const body = await req.json().catch(() => null);
-    if (!body)
+    const rawBody = await req.json().catch(() => null);
+    if (!rawBody)
       return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
 
-    const body = await request.json() as Partial<CreateBookingPayload> & { userId?: string };
-const {
-  userId:        bodyUserId,
-  routeId,
-  seatClass,
-  tripType,
+    const body = rawBody as Partial<CreateBookingPayload> & { userId?: string };
+    const {
+      userId:        bodyUserId,
+      routeId,
+      seatClass,
+      tripType,
       luggageTier,
       passengerCount,
     } = body as Partial<CreateBookingPayload>;
