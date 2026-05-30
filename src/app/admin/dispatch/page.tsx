@@ -102,7 +102,7 @@ export default function AdminDispatchDashboard() {
 
       // Pull schedules mapped to relational profiles
       let scheduleQuery = supabase
-        .from("vehicle_schedules")
+        .from<any, any>("vehicle_schedules")
         .select(
           `
           id, driver_id, vehicle_class, service_category, scheduled_departure,
