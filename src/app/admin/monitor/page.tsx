@@ -329,18 +329,18 @@ export default function AdminMonitorPage() {
     async function bootstrap() {
       const [sosRes, pingRes, excRes] = await Promise.all([
         supabase
-          .from('sos_escalations')
+          .from('sos_escalations' as any)
           .select('*')
           .in('status', ['active', 'acknowledged'])
           .order('triggered_at', { ascending: false })
           .limit(20),
         supabase
-          .from('location_pings')
+          .from('location_pings' as any)
           .select('*')
           .order('pinged_at', { ascending: false })
           .limit(MAX_PINGS),
         supabase
-          .from('security_exceptions')
+          .from('security_exceptions' as any)
           .select('*')
           .order('detected_at', { ascending: false })
           .limit(MAX_EXCEPTIONS),
