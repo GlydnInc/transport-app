@@ -1,16 +1,16 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { estimateFare, RouteClass } from '@/lib/pricingEngine';
+import { estimateFare } from '@/lib/pricingEngine';
 import { SeatPosition } from '@/lib/bookingService';
 import { Car, Landmark, Armchair, HelpCircle } from 'lucide-react';
 
 interface RiderDashboardProps {
   userId: string;
-  onConfirmBooking?: (data: { routeClass: RouteClass; seat: SeatPosition; farePence: number }) => Promise<void>;
+  onConfirmBooking?: (data: { routeClass: string; seat: SeatPosition; farePence: number }) => Promise<void>;
 }
 
-const CLASSES: { id: RouteClass; label: string; base: number; desc: string }[] = [
+const CLASSES: { id: string; label: string; base: number; desc: string }[] = [
   { id: 'economy', label: 'Economy Class', base: 450000, desc: 'Optimized hybrid multi-passenger pooling' },
   { id: 'business', label: 'Business Class', base: 720000, desc: 'Premium executive comfort through Lagos hubs' },
   { id: 'first_a_plus', label: 'First Class A+', base: 144000, desc: 'Ultra-private, absolute priority terminal routing' },
@@ -24,7 +24,7 @@ const SEATS: { id: SeatPosition; label: string }[] = [
 ];
 
 export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashboardProps) {
-  const [selectedClass, setSelectedClass] = useState<RouteClass>('economy');
+  const [selectedClass, setSelectedClass] = useState<string>('economy');
   const [selectedSeat, setSelectedSeat] = useState<SeatPosition>('rear_1');
   const [bookedSeatsCount, setBookedSeatsCount] = useState<number>(1);
   const [isPending, startTransition] = useTransition();
