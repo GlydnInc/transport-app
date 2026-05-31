@@ -37,7 +37,7 @@ export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashbo
     departureAt: new Date(),
     adminBaseline: 400000, // Lagos RIF reference baseline min anchor
     isSurgePeriod: false,
-  });
+  } as any);
 
   const handleBookingSubmit = () => {
     if (!onConfirmBooking) return;
