@@ -39,6 +39,8 @@ export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashbo
     isSurgePeriod: false,
   } as any);
 
+  const absoluteFare = typeof pricingResult === 'number' ? pricingResult : (pricingResult as any)?.farePence || currentConfig.base;
+
   const handleBookingSubmit = () => {
     if (!onConfirmBooking) return;
     startTransition(async () => {
@@ -46,7 +48,7 @@ export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashbo
         await onConfirmBooking({
           routeClass: selectedClass,
           seat: selectedSeat,
-          farePence: pricingResult.farePence,
+          farePence: absoluteFare,
         });
       } catch (err) {
         console.error('Booking finalisation rejected:', err);
@@ -124,12 +126,12 @@ export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashbo
           <HelpCircle className="h-3.5 w-3.5 text-neutral-600" />
         </div>
         <div className="py-3 text-[11px] text-slate-400 leading-relaxed break-words">
-          {pricingResult.breakdown}
+          {typeof pricingResult === 'object' && (pricingResult as any)?.breakdown ? (pricingResult as any).breakdown : `Asset booking matrix evaluated at standard baseline rates.`}
         </div>
         <div className="flex items-baseline justify-between border-t border-neutral-800/60 pt-2">
           <span className="text-[10px] uppercase tracking-wider text-slate-400">Total Account Ledger Fare</span>
           <span className="text-sm font-bold text-amber-400">
-            ₦{(pricingResult.farePence / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+            ₦{(absoluteFare / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}
           </span>
         </div>
       </div>
