@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { BookingRepository, Booking } from '@/lib/bookingService';
+import { Booking } from '@/lib/bookingService';
 import { ShieldCheck, UserCheck, Clock, Layers, AlertCircle } from 'lucide-react';
 
 interface DispatchProps {
-  repo: BookingRepository;
+  repo: any;
   bookingId: string;
   initialBookingState?: Booking;
 }
@@ -19,7 +19,7 @@ export default function DispatchView({ repo, bookingId, initialBookingState }: D
     setErrorMsg(null);
     startTransition(async () => {
       try {
-        const updatedBooking = await (repo as any).checkInPassenger(bookingId);
+        const updatedBooking = await repo.checkInPassenger(bookingId);
         setBooking(updatedBooking);
       } catch (err: any) {
         setErrorMsg(err?.message ?? 'Passenger check-in operation faulted');
