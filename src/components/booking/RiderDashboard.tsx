@@ -6,7 +6,7 @@ import { Car, Landmark, Armchair, HelpCircle } from 'lucide-react';
 
 interface RiderDashboardProps {
   userId: string;
-  onConfirmBooking?: (data: { routeClass: string; seat: SeatPosition; farePence: number }) => Promise<void>;
+  onConfirmBooking?: (data: { routeClass: string; seat: string; farePence: number }) => Promise<void>;
 }
 
 const CLASSES: { id: string; label: string; base: number; desc: string }[] = [
@@ -15,7 +15,7 @@ const CLASSES: { id: string; label: string; base: number; desc: string }[] = [
   { id: 'first_a_plus', label: 'First Class A+', base: 144000, desc: 'Ultra-private, absolute priority terminal routing' },
 ];
 
-const SEATS: { id: SeatPosition; label: string }[] = [
+const SEATS: { id: string; label: string }[] = [
   { id: 'front_1', label: 'Front Cabin (Slot 1)' },
   { id: 'rear_1', label: 'Rear Window Left' },
   { id: 'rear_2', label: 'Rear Window Right' },
@@ -24,7 +24,7 @@ const SEATS: { id: SeatPosition; label: string }[] = [
 
 export default function RiderDashboard({ userId, onConfirmBooking }: RiderDashboardProps) {
   const [selectedClass, setSelectedClass] = useState<string>('economy');
-  const [selectedSeat, setSelectedSeat] = useState<SeatPosition>('rear_1');
+  const [selectedSeat, setSelectedSeat] = useState<string>('rear_1');
   const [bookedSeatsCount, setBookedSeatsCount] = useState<number>(1);
   const [isPending, startTransition] = useTransition();
 
