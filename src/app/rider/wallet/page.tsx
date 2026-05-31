@@ -65,7 +65,7 @@ export default function WalletPage() {
               totalSeats: 4,
               departureAt: new Date(),
               adminBaseline: config?.admin_baseline_pence || 1000000
-            });
+            } as any);
             const isOpen = activeReceipt === ride.id;
 
             return (
