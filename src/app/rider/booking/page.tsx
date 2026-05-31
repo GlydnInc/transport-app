@@ -288,7 +288,7 @@ export default function RiderBookingPage() {
     ]);
     if (!routeRes.error) setRoutes((routeRes.data ?? []) as RouteRecord[]);
     if (walletRes.success && walletRes.wallet) setWallet(walletRes.wallet);
-    Loading(false);
+    setLoading(false);
   }, [router]);
 
   useEffect(() => { bootstrap(); }, [bootstrap]);
