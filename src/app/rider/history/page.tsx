@@ -24,7 +24,7 @@ export default async function RiderHistoryPage() {
         </p>
       </div>
       <BookingHistoryShell
-        bookings={bookingsResult.bookings ?? []}
+        bookings={(bookingsResult as any)?.bookings ?? bookingsResult ?? []}
         transactions={transactionsResult.entries ?? []}
         userId={user.id}
       />
