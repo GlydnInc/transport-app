@@ -295,13 +295,13 @@ export default function RiderBookingPage() {
 
   useEffect(() => {
     if (!draft.route || !draft.seatClass || !draft.tripType || !draft.luggageTier || !draft.passengerCount) return;
-    const bd = computeFare({
-      seatClass: draft.seatClass as any,
-      tripType: draft.tripType as any,
-      luggageTier: draft.luggageTier as any,
+    const bd = (computeFare as any)({
+      seatClass: draft.seatClass,
+      tripType: draft.tripType,
+      luggageTier: draft.luggageTier,
       vehicleModel: draft.route.vehicle_model,
       passengerCount: draft.passengerCount,
-    }, DEFAULT_OVERRIDES) as any;
+    });
     setBreakdown(bd);
   }, [draft]);
 
