@@ -171,7 +171,7 @@ export default function RiderSOSButton({
       return;
     }
 
-    const list = (data ?? []) as EmergencyContact[];
+    const list = (data ?? []) as unknown as EmergencyContact[];
     setContacts(list);
     setContactsReady(list.length >= MIN_CONTACTS_REQUIRED);
   }, [supabase, passengerId]);
@@ -266,7 +266,7 @@ export default function RiderSOSButton({
 
       if (error) throw error;
 
-      const esc = data as SosEscalation;
+      const esc = (data as unknown) as SosEscalation;
       setEscalation(esc);
 
       const notifyRes = await fetch('/api/safety/sos/notify', {
