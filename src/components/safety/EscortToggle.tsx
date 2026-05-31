@@ -1,47 +1,56 @@
 'use client';
-import React, { useState, useEffect } from 'react';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import React, { useState, useTransition } from 'react';
+import { Shield, ShieldOff } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 
-export default function EscortToggle() {
-  const [enabled, setEnabled] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const supabase = createClientComponentClient();
+interface EscortToggleProps {
+  userId: string;
+  initialEnabled: boolean;
+}
 
-  useEffect(() => {
-    async function loadPrefs() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase.from('escort_preferences').select('enabled').eq('user_id', user.id).single();
-      if (data) setEnabled(data.enabled);
-      setLoading(false);
-    }
-    loadPrefs();
-  }, [supabase]);
+export default function EscortToggle({ userId, initialEnabled }: EscortToggleProps) {
+  const [isEnabled, setIsEnabled] = useState(initialEnabled);
+  const [isPending, startTransition] = useTransition();
 
-  const toggleEscort = async () => {
-    const newState = !enabled;
-    setEnabled(newState);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      await supabase.from('escort_preferences').upsert({ user_id: user.id, enabled: newState, updated_at: new Date().toISOString() });
-      await fetch('/api/safety/audit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ permission_type: 'escort_feature', action: newState ? 'granted' : 'revoked', device_platform: 'web', user_agent: navigator.userAgent })
-      });
-    }
+  const handleToggle = () => {
+    const nextState = !isEnabled;
+    startTransition(async () => {
+      const supabase = createClient() as any;
+      try {
+        const { error } = await supabase
+          .from('escort_preferences')
+          .update({ enabled: nextState, updated_at: new Date().toISOString() })
+          .eq('user_id', userId);
+          
+        if (error) throw error;
+        setIsEnabled(nextState);
+      } catch (err) {
+        console.error('Failed to commit escort configuration preference state:', err);
+        alert('Preference pipeline synchronization drop. Check network topology.');
+      }
+    });
   };
 
-  if (loading) return null;
-
   return (
-    <div className="flex items-center justify-between p-4 border border-slate-800 bg-zinc-950">
+    <div className="flex items-center justify-between p-4 rounded-lg bg-[#0f172a]/60 border border-neutral-800">
       <div>
-        <h4 className="font-mono text-sm font-bold text-slate-200 uppercase tracking-wide">Escort Module</h4>
-        <p className="text-[10px] text-slate-400 mt-1">Background encrypted vehicle blackbox.</p>
+        <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-200">
+          Continuous Escort Telemetry
+        </h3>
+        <p className="font-mono text-[10px] text-slate-400 mt-1">
+          Automated audio tracking logic active during active trip gates
+        </p>
       </div>
-      <button onClick={toggleEscort} className={`px-4 py-2 text-xs font-bold tracking-widest uppercase border transition-colors ${enabled ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800' : 'bg-slate-900 text-slate-400 border-slate-700'}`}>
-        {enabled ? 'Active' : 'Standby'}
+      <button
+        onClick={handleToggle}
+        disabled={isPending}
+        className={`p-2 rounded-md border transition-all ${
+          isEnabled 
+            ? 'bg-amber-500/10 border-amber-500/40 text-amber-500' 
+            : 'bg-neutral-900 border-neutral-800 text-neutral-500 hover:text-neutral-400'
+        }`}
+      >
+        {isEnabled ? <Shield className="h-4 w-4" /> : <ShieldOff className="h-4 w-4" />}
       </button>
     </div>
   );

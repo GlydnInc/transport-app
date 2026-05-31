@@ -30,37 +30,19 @@ export function useEscort(userId: string): UseEscortReturn {
 
   // == MODIFICATION: RUNTIME ENGINE LIFECYCLE POOL FROM CODE 1 ==
   useEffect(() => {
-    unsubRef.current = escortEngine.subscribe((nextState) => {
-      setState(nextState);
-    });
-
-    const refreshPending = async () => {
-      const count = await escortStorage.pendingCount();
-      setPending(count);
-    };
-
+    unsubRef.current = escortEngine.subscribe((nextState) => setState(nextState));
+    const refreshPending = async () => setPending(await escortStorage.pendingCount());
     refreshPending();
     const interval = setInterval(refreshPending, 5000);
-
-    return () => {
-      if (unsubRef.current) unsubRef.current();
-      clearInterval(interval);
-    };
+    return () => { if (unsubRef.current) unsubRef.current(); clearInterval(interval); };
   }, []);
 
   useEffect(() => {
     async function loadPrefs() {
       try {
         const res = await fetch('/api/safety/escort/preferences');
-        if (res.ok) {
-          const json = await res.json();
-          setPrefs(json.prefs);
-        }
-      } catch {
-        // Fail-silent boundary
-      } finally {
-        setPrefsLoading(false);
-      }
+        if (res.ok) { const json = await res.json(); setPrefs(json.prefs); }
+      } catch { /* Fail-silent boundary */ } finally { setPrefsLoading(false); }
     }
     if (userId) loadPrefs();
   }, [userId]);
@@ -73,13 +55,12 @@ export function useEscort(userId: string): UseEscortReturn {
   const start = useCallback(async (tripId: string | null = null) => {
     if (!prefs) return null;
     const sessionId = crypto.randomUUID();
-
     await fetch('/api/safety/escort/session', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ tripId, mode: prefs.preferredMode }),
+      // snake_case property access to match EscortPreferences contract
+      body:    JSON.stringify({ tripId, mode: prefs.preferred_mode }),
     });
-
     return escortEngine.startSession(userId, tripId, sessionId);
   }, [prefs, userId]);
 
@@ -87,35 +68,20 @@ export function useEscort(userId: string): UseEscortReturn {
     const session = await escortEngine.stopSession();
     if (session) {
       // == MODIFICATION: CODE 1 PATCH ROUTE ALIGNMENT MATCH ==
-      await fetch(`/api/safety/escort/session`, {
+      await fetch('/api/safety/escort/session', {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ sessionId: session.id, status: 'synced', endedAt: session.endedAt }),
+        body:    JSON.stringify({ sessionId: session.id, status: 'synced', endedAt: session.ended_at }),
       });
     }
     return session;
   }, []);
 
   const savePrefs = useCallback(async (update: Partial<EscortPreferences>) => {
-    const res  = await fetch('/api/safety/escort/preferences', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(update),
-    });
+    const res  = await fetch('/api/safety/escort/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(update) });
     const json = await res.json();
-    if (res.ok) {
-      setPrefs(json.prefs);
-    }
+    if (res.ok) setPrefs(json.prefs);
   }, []);
 
-  return {
-    state,
-    prefs,
-    prefsLoading,
-    arm,
-    start,
-    stop,
-    savePrefs,
-    pendingUploads,
-  };
+  return { state, prefs, prefsLoading, arm, start, stop, savePrefs, pendingUploads };
 }
