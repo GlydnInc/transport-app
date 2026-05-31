@@ -8,7 +8,7 @@ import {
   drainOfflineQueue,
   getOfflineQueueLength,
 } from "@/lib/offline-storage";
-import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@supabase/ssr";
+import { createBrowserClient } from "@supabase/ssr";
 
 export type TrackerStatus = "idle" | "acquiring" | "active" | "offline" | "error";
 
@@ -67,7 +67,7 @@ export function useDriverTracker({
 
   const openChannel = useCallback(() => {
     const supabase = createBrowserClient();
-    const ch = supabase.channel(driverChannel(driverId), {
+    const ch = supabase.channel(`driver:${driverId}`, {
       config: { broadcast: { self: false } },
     });
     ch.subscribe();
@@ -78,7 +78,7 @@ export function useDriverTracker({
     if (!channelRef.current) return;
     await channelRef.current.send({
       type: "broadcast",
-      event: TELEMETRY_EVENT,
+      event: "location_update",
       payload: t,
     });
   }, []);
