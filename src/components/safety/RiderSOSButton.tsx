@@ -161,7 +161,7 @@ export default function RiderSOSButton({
 
   const loadContacts = useCallback(async () => {
     const { data, error } = await supabase
-      .from('emergency_contacts')
+      .from('emergency_contacts' as any)
       .select('id, profile_id, contact_name, contact_phone, relationship, is_primary, notified_at')
       .eq('profile_id', passengerId)
       .order('is_primary', { ascending: false });
@@ -249,7 +249,7 @@ export default function RiderSOSButton({
 
     try {
       const { data, error } = await supabase
-        .from('sos_escalations')
+        .from('sos_escalations' as any)
         .insert({
           profile_id:     passengerId,
           booking_id:     bookingId ?? null,
@@ -299,7 +299,7 @@ export default function RiderSOSButton({
     setPhase('RESOLVING');
 
     const { error } = await supabase
-      .from('sos_escalations')
+      .from('sos_escalations' as any)
       .update({ status: 'FALSE_ALARM' })
       .eq('id', escalation.id);
 
