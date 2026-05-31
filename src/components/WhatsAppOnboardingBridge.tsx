@@ -4,10 +4,10 @@
 import { useState, useCallback } from 'react';
 
 // ── Constants ────────────────────────────────────────────────────────────────
-const GLYDN_WHATSAPP_NUMBER = '2348051102782'; // Replace with your actual WhatsApp number
+const GLYDN_WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER ?? '2348051102782';
 const GLYDN_VERIFY_KEYWORD  = 'VERIFY_GLYDN_ACCOUNT';
 
-// ── Phone normaliser (NG-first: 08051102782 → 2348051102782) ─────────────────
+// ── Phone normaliser (NG-first: 0XXXXXXXXXX → 234XXXXXXXXX) ─────────────────
 function normalisePhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (digits.startsWith('0') && digits.length === 11) {
@@ -19,7 +19,7 @@ function normalisePhone(raw: string): string {
 
 function buildWhatsAppUrl(normalisedPhone: string): string {
   const text = encodeURIComponent(`${GLYDN_VERIFY_KEYWORD}_${normalisedPhone}`);
-  return `https://wa.me/${2348051102782}?text=${text}`;
+  return `https://wa.me/${GLYDN_WHATSAPP_NUMBER}?text=${text}`;
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
@@ -39,7 +39,7 @@ export function useWhatsAppBridge({ phoneNumber }: UseWhatsAppBridgeOptions): Us
   const [error, setError] = useState<string | null>(null);
 
   const normalisedPhone = normalisePhone(phoneNumber);
-  const isReady         = normalisedPhone.length >= 10 && 2348051102782.length > 0;
+  const isReady         = normalisedPhone.length >= 10 && GLYDN_WHATSAPP_NUMBER.length > 0;
   const whatsAppUrl     = isReady ? buildWhatsAppUrl(normalisedPhone) : '';
 
   const handleConnect = useCallback(() => {
