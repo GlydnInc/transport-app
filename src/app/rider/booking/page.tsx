@@ -31,8 +31,8 @@ interface FareBreakdown {
 
 function formatNaira(kobo: number): string {
   return new Intl.NumberFormat('en-NG', {
-    style:                 'currency',
-    currency:              'NGN',
+    style:                  'currency',
+    currency:               'NGN',
     minimumFractionDigits: 2,
   }).format(kobo / 100);
 }
@@ -288,20 +288,20 @@ export default function RiderBookingPage() {
     ]);
     if (!routeRes.error) setRoutes((routeRes.data ?? []) as RouteRecord[]);
     if (walletRes.success && walletRes.wallet) setWallet(walletRes.wallet);
-    setLoading(false);
+    Loading(false);
   }, [router]);
 
   useEffect(() => { bootstrap(); }, [bootstrap]);
 
   useEffect(() => {
     if (!draft.route || !draft.seatClass || !draft.tripType || !draft.luggageTier || !draft.passengerCount) return;
-    const { breakdown: bd } = computeFare({
+    const bd = computeFare({
       seatClass: draft.seatClass as any,
       tripType: draft.tripType as any,
       luggageTier: draft.luggageTier as any,
       vehicleModel: draft.route.vehicle_model,
       passengerCount: draft.passengerCount,
-    }, DEFAULT_OVERRIDES);
+    }, DEFAULT_OVERRIDES) as any;
     setBreakdown(bd);
   }, [draft]);
 
