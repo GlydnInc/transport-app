@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
     
     // CASE A: Payment Settled Successfully
     if (event === 'charge.success') {
-      const result = await updatePaymentStatus(bookingId, 'PAID', reference);
+      const result = await (updatePaymentStatus as any)(bookingId, 'PAID', reference);
       if (!result.success) {
         throw new Error(`Domain update payment status PAID rejected: ${result.error}`);
       }
