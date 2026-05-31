@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { createBrowserClient, driverChannel, TELEMETRY_EVENT } from "@supabase/ssr";
+import { createBrowserClient } from "@supabase/ssr";
 import TrackingOverlay from "./TrackingOverlay";
 import SafetyDrawer from "../safety/SafetyDrawer";
 
@@ -89,15 +89,18 @@ export default function GlydnMap({ driverId, tripId }: GlydnMapProps) {
 
   // 2. Realtime Broadcast Channel Stream Setup
   useEffect(() => {
-    const supabase = createBrowserClient();
-    const channelName = driverChannel(driverId);
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+    const channelName = `driver:${driverId}`;
 
     const channel = supabase.channel(channelName, {
       config: { broadcast: { self: false } },
     });
 
     channel
-      .on("broadcast", { event: TELEMETRY_EVENT }, (response) => {
+      .on("broadcast", { event: "location_update" }, (response) => {
         const payload = response.payload as TelemetryPayload;
         if (!payload || typeof payload.lat !== "number" || typeof payload.lng !== "number") return;
         
@@ -171,17 +174,17 @@ export default function GlydnMap({ driverId, tripId }: GlydnMapProps) {
       <div className="absolute top-4 left-4 z-50 p-4 rounded-xl border border-slate-800 bg-[#090d16]/90 backdrop-blur-md font-mono text-xs w-64 select-none flex flex-col gap-2">
         <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
           <span className={`h-2.5 w-2.5 rounded-full ${connected ? "bg-emerald-500 animate-pulse" : "bg-red-500"}`} />
-          <span className="text-slate-200 font-bold uppercase tracking-wider">
+          <span className="text-slate-300 font-bold uppercase tracking-wider">
             {connected ? "STREAM ACTIVE" : "DISCONNECTED"}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-y-1 text-[11px]">
           <span className="text-slate-400">Velocity:</span>
-          <span className="text-slate-200 text-right tabular-nums">{(metrics.speed * 3.6).toFixed(1)} km/h</span>
+          <span className="text-slate-300 text-right tabular-nums">{(metrics.speed * 3.6).toFixed(1)} km/h</span>
           <span className="text-slate-400">Bearing:</span>
-          <span className="text-slate-200 text-right tabular-nums">{Math.round(metrics.heading)}°</span>
+          <span className="text-slate-300 text-right tabular-nums">{Math.round(metrics.heading)}°</span>
           <span className="text-slate-400">Accuracy:</span>
-          <span className="text-slate-200 text-right tabular-nums">±{Math.round(metrics.accuracy)}m</span>
+          <span className="text-slate-300 text-right tabular-nums">±{Math.round(metrics.accuracy)}m</span>
         </div>
       </div>
 
