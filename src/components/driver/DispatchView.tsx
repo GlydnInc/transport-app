@@ -1,17 +1,16 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Booking } from '@/lib/bookingService';
 import { ShieldCheck, UserCheck, Clock, Layers, AlertCircle } from 'lucide-react';
 
 interface DispatchProps {
   repo: any;
   bookingId: string;
-  initialBookingState?: Booking;
+  initialBookingState?: any;
 }
 
 export default function DispatchView({ repo, bookingId, initialBookingState }: DispatchProps) {
-  const [booking, setBooking] = useState<Booking | null>(initialBookingState ?? null);
+  const [booking, setBooking] = useState<any | null>(initialBookingState ?? null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
