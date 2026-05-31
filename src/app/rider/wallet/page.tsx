@@ -2,15 +2,15 @@
 
 import { useState, useEffect } from "react";
 import { createClientComponentClient } from "@supabase/auth-helpers-nextjs";
-import { estimateFare, RouteClass } from "@/lib/pricingEngine";
+import { estimateFare } from "@/lib/pricingEngine";
 import {
   Wallet, ArrowUpRight, ArrowDownLeft, Receipt, ChevronRight, Plus
 } from "lucide-react";
 
 // Mock recent rides for layout context
 const RECENT_RIDES = [
-  { id: "R-20010", date: "26 May 2026", from: "VI", to: "Lekki Phase 1", routeClass: "business" as RouteClass, basePence: 350000 },
-  { id: "R-19988", date: "24 May 2026", from: "Ikeja", to: "Airport", routeClass: "economy" as RouteClass, basePence: 550000 },
+  { id: "R-20010", date: "26 May 2026", from: "VI", to: "Lekki Phase 1", routeClass: "business", basePence: 350000 },
+  { id: "R-19988", date: "24 May 2026", from: "Ikeja", to: "Airport", routeClass: "economy", basePence: 550000 },
 ];
 
 export default function WalletPage() {
