@@ -1,29 +1,29 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { BookingRepository } from '@/lib/bookingService';
 import { Wallet, CreditCard, ArrowUpRight, HelpCircle } from 'lucide-react';
 
 interface KoraPayFundingProps {
-  repo: BookingRepository;
   userId: string;
-  onSuccessCallback?: (newBalancePence: number) => void;
+  onSuccessCallback?: (newBalanceKobo: number) => void;
+  creditWallet: (userId: string, amountKobo: number) => Promise<void>;
+  getWallet: (userId: string) => Promise<{ balanceKobo: number }>;
 }
 
-export default function KoraPayFunding({ repo, userId, onSuccessCallback }: KoraPayFundingProps) {
-  const [fundingAmount, setFundingAmount] = useState<number>(5000); // Default to ₦5,000 NGN configuration
+export default function KoraPayFunding({ userId, onSuccessCallback, creditWallet, getWallet }: KoraPayFundingProps) {
+  const [fundingAmount, setFundingAmount] = useState<number>(5000); // Base NGN
   const [isPending, startTransition] = useTransition();
 
   const handleWalletFunding = () => {
-    const amountPence = fundingAmount * 100; // Complete conversion calculation into core integers
+    const amountKobo = fundingAmount * 100; // Aligned explicitly with Nigerian Kobo subunit logic
+    
     startTransition(async () => {
       try {
-        await repo.creditWallet(userId, amountPence);
+        await creditWallet(userId, amountKobo);
+        const freshWallet = await getWallet(userId);
         
-        // Dynamic state resolution checking
-        const freshWallet = await repo.getWallet(userId);
         if (onSuccessCallback) {
-          onSuccessCallback(freshWallet.balancePence);
+          onSuccessCallback(freshWallet.balanceKobo);
         }
         
         alert(`Transaction Verified: ₦${fundingAmount.toLocaleString('en-NG')} successfully deposited via Kora Pay checkout engine.`);
@@ -36,7 +36,6 @@ export default function KoraPayFunding({ repo, userId, onSuccessCallback }: Kora
 
   return (
     <div className="w-full max-w-md rounded-xl border border-neutral-800 bg-[#090d16] p-6 shadow-2xl">
-      {/* Structural Heading Content */}
       <div className="mb-6 flex items-center gap-3 border-b border-neutral-800 pb-4">
         <Wallet className="h-5 w-5 text-purple-400" />
         <div>
@@ -49,7 +48,6 @@ export default function KoraPayFunding({ repo, userId, onSuccessCallback }: Kora
         </div>
       </div>
 
-      {/* Preset Funding Allocation Matrices */}
       <div className="mb-5 space-y-2">
         <label className="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
           <CreditCard className="h-3.5 w-3.5 text-neutral-500" /> Preset Settlement Values
@@ -72,7 +70,6 @@ export default function KoraPayFunding({ repo, userId, onSuccessCallback }: Kora
         </div>
       </div>
 
-      {/* Gateway Telemetry Ledger Specs */}
       <div className="mb-6 rounded border border-neutral-800 bg-[#0f172a] p-4 font-mono">
         <div className="flex items-center justify-between text-[10px] text-neutral-500 uppercase tracking-wider mb-2.5 pb-1 border-b border-neutral-800/40">
           <span>Settlement Breakdowns</span>
@@ -85,12 +82,11 @@ export default function KoraPayFunding({ repo, userId, onSuccessCallback }: Kora
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400">Ledger Integer Value:</span>
-            <span className="text-neutral-500">{(fundingAmount * 100).toLocaleString()} pence</span>
+            <span className="text-neutral-500">{(fundingAmount * 100).toLocaleString()} kobo</span>
           </div>
         </div>
       </div>
 
-      {/* Payment Action Commitment Pipeline Trigger */}
       <button
         onClick={handleWalletFunding}
         disabled={isPending || fundingAmount <= 0}

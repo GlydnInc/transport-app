@@ -1,28 +1,27 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Activity } from 'lucide-react';
 
 export default function TelemetryBadge() {
-  const [speed, setSpeed] = useState(0);
-  
+  const [status, setStatus] = useState<'ONLINE' | 'LATENCY_BURST' | 'OFFLINE'>('ONLINE');
+
   useEffect(() => {
-    if (navigator.geolocation) {
-      const watchId = navigator.geolocation.watchPosition((pos) => {
-        setSpeed(pos.coords.speed ? pos.coords.speed * 3.6 : 0); // convert m/s to km/h
-      });
-      return () => navigator.geolocation.clearWatch(watchId);
-    }
+    if (typeof window === 'undefined') return;
+    const updateStatus = () => setStatus(navigator.onLine ? 'ONLINE' : 'OFFLINE');
+    window.addEventListener('online', updateStatus);
+    window.addEventListener('offline', updateStatus);
+    return () => {
+      window.removeEventListener('online', updateStatus);
+      window.removeEventListener('offline', updateStatus);
+    };
   }, []);
 
   return (
-    <div className="flex gap-4 p-3 bg-zinc-950 border border-slate-800 font-mono text-[10px] uppercase tracking-widest">
-      <div className="flex flex-col">
-        <span className="text-slate-500">Vector Velocity</span>
-        <span className="text-slate-200 font-bold">{speed.toFixed(1)} km/h</span>
-      </div>
-      <div className="flex flex-col border-l border-slate-800 pl-4">
-        <span className="text-slate-500">Signal Lock</span>
-        <span className="text-emerald-400 font-bold">Encrypted</span>
-      </div>
+    <div className="flex items-center gap-2 px-3 py-1.5 rounded bg-neutral-950 border border-neutral-900 w-fit">
+      <Activity className={`h-3 w-3 ${status === 'ONLINE' ? 'text-emerald-500 animate-pulse' : 'text-red-500'}`} />
+      <span className="font-mono text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+        Telemetry Link: <span className={status === 'ONLINE' ? 'text-emerald-400' : 'text-red-400'}>{status}</span>
+      </span>
     </div>
   );
 }
