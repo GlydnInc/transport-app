@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from 'react';
 import { estimateFare } from '@/lib/pricingEngine';
-import { SeatPosition } from '@/lib/bookingService';
 import { Car, Landmark, Armchair, HelpCircle } from 'lucide-react';
 
 interface RiderDashboardProps {
