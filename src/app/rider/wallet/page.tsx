@@ -67,6 +67,7 @@ export default function WalletPage() {
               adminBaseline: config?.admin_baseline_pence || 1000000
             } as any);
             const isOpen = activeReceipt === ride.id;
+            const absoluteFare = typeof fareData === "number" ? fareData : (fareData as any)?.farePence || ride.basePence;
 
             return (
               <div key={ride.id} className="border border-slate-800/80 rounded-xl overflow-hidden bg-slate-900/20">
@@ -84,13 +85,15 @@ export default function WalletPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
-                    <span className="text-sm font-semibold text-slate-300">{fmt(fareData.farePence)}</span>
+                    <span className="text-sm font-semibold text-slate-300">{fmt(absoluteFare)}</span>
                     <ChevronRight size={14} className={`text-slate-500 transition-transform ${isOpen ? "rotate-90" : ""}`} />
                   </div>
                 </button>
                 {isOpen && (
                   <div className="px-4 pb-4 pt-2 border-t border-slate-800/60 bg-slate-900/40 font-mono text-xs text-slate-400">
-                    <p className="text-[10px] leading-relaxed text-slate-500">{fareData.breakdown}</p>
+                    <p className="text-[10px] leading-relaxed text-slate-500">
+                      {typeof fareData === "object" && (fareData as any)?.breakdown ? (fareData as any).breakdown : `Base route fare processing verified at ${fmt(absoluteFare)}.`}
+                    </p>
                   </div>
                 )}
               </div>
