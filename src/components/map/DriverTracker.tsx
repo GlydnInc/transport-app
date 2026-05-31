@@ -66,7 +66,10 @@ export function useDriverTracker({
   );
 
   const openChannel = useCallback(() => {
-    const supabase = createBrowserClient();
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
     const ch = supabase.channel(`driver:${driverId}`, {
       config: { broadcast: { self: false } },
     });
@@ -179,7 +182,11 @@ export function useDriverTracker({
     if (drainIntervalRef.current) clearInterval(drainIntervalRef.current);
     if (clockIntervalRef.current) clearInterval(clockIntervalRef.current);
     if (channelRef.current) {
-      await createBrowserClient().removeChannel(channelRef.current);
+      const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+      await supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
     setStatus("idle");
