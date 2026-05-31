@@ -11,7 +11,21 @@ export class PanicEngine {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
 
+  private mockStatus: 'inactive' | 'countdown' | 'active' | 'resolved' = 'inactive';
+
   constructor() {}
+
+  public getStatus(): 'inactive' | 'countdown' | 'active' | 'resolved' {
+    return this.mockStatus;
+  }
+
+  public triggerPanicCountdown(): void {
+    this.mockStatus = 'countdown';
+  }
+
+  public cancelPanicCountdown(): void {
+    this.mockStatus = 'inactive';
+  }
 
   public async triggerPanicEvent(userId: string, context: { reason: string }): Promise<string | null> {
     // Optimized data ingestion payload tracking format avoiding excess pipeline transfer buffers
@@ -30,6 +44,7 @@ export class PanicEngine {
       return null;
     }
 
+    this.mockStatus = 'active';
     return data.id;
   }
 
@@ -43,6 +58,7 @@ export class PanicEngine {
       return false;
     }
 
+    this.mockStatus = 'resolved';
     return true;
   }
 
@@ -87,4 +103,14 @@ export class PanicEngine {
       };
     }
   }
+}
+
+// Global engine container instance ensuring unified tracking states across components
+let globalPanicEngineInstance: PanicEngine | null = null;
+
+export function getPanicEngine(): PanicEngine {
+  if (!globalPanicEngineInstance) {
+    globalPanicEngineInstance = new PanicEngine();
+  }
+  return globalPanicEngineInstance;
 }
