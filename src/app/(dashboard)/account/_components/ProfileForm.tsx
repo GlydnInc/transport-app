@@ -66,7 +66,7 @@ export default function ProfileForm({
     setError(null);
     setSuccess(false);
 
-    const supabase = createClient();
+    const supabase = await createClient();
 
     // Cast to any to bypass Supabase generated-type 'never' inference on partial updates
     const { error: updateError } = await (supabase as any)
