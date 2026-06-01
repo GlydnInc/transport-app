@@ -1,7 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import RouteSearchShell from '@/components/booking/RouteSearchShell';
+import RouteSearchShell from '@/app/(dashboard)/bookings/new/_components/RouteSearchShell';
 import { MapPin, Clock, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
 import type { Tables } from '@/types/supabase';
 
