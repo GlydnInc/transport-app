@@ -4,38 +4,83 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { processBooking } from '@/app/actions/processBooking';
+import type { ServiceCategory } from '@/lib/pricingEngine';
 import { AlertTriangle, Zap, Clock, MapPin, Navigation } from 'lucide-react';
 
+// ─── Form State ───────────────────────────────────────────────────────────────
+
 interface FormState {
-  origin_address: string;
-  origin_lat: string;
-  origin_lng: string;
+  origin_address:      string;
+  origin_lat:          string;
+  origin_lng:          string;
   destination_address: string;
-  destination_lat: string;
-  destination_lng: string;
-  category: 'CHARTER' | 'SHARE';
-  is_priority: boolean;
-  scheduled_at: string;       // ISO datetime-local value
-  negotiated_fare: string;    // naira string, shown only when PRIORITY
+  destination_lat:     string;
+  destination_lng:     string;
+  category:            'CHARTER' | 'SHARE';
+  vehicle_class:       string;
+  service_category:    ServiceCategory;
+  passenger_count:     string;
+  is_priority:         boolean;
+  scheduled_at:        string;
+  negotiated_fare:     string;
 }
 
 const INITIAL: FormState = {
-  origin_address: '',
-  origin_lat: '',
-  origin_lng: '',
+  origin_address:      '',
+  origin_lat:          '',
+  origin_lng:          '',
   destination_address: '',
-  destination_lat: '',
-  destination_lng: '',
-  category: 'SHARE',
-  is_priority: false,
-  scheduled_at: '',
-  negotiated_fare: '',
+  destination_lat:     '',
+  destination_lng:     '',
+  category:            'SHARE',
+  vehicle_class:       'BUSINESS_A',
+  service_category:    'SHARE',
+  passenger_count:     '1',
+  is_priority:         false,
+  scheduled_at:        '',
+  negotiated_fare:     '',
 };
 
-function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
+// ─── Vehicle class options ────────────────────────────────────────────────────
+
+const VEHICLE_CLASS_OPTIONS = [
+  { value: 'ECONOMY_B',    label: 'Economy B'      },
+  { value: 'ECONOMY_A',    label: 'Economy A'      },
+  { value: 'BUSINESS_B',   label: 'Business B'     },
+  { value: 'BUSINESS_A',   label: 'Business A'     },
+  { value: 'FIRST_A_MINUS',label: 'First Class A−' },
+  { value: 'FIRST_A_PLUS', label: 'First Class A+' },
+  { value: 'PREMIUM',      label: 'Premium'        },
+] as const;
+
+// ─── Service category options ─────────────────────────────────────────────────
+
+const SERVICE_CATEGORY_OPTIONS: { value: ServiceCategory; label: string }[] = [
+  { value: 'SHARE',     label: 'Share'     },
+  { value: 'CHARTER',   label: 'Charter'   },
+  { value: 'EXPRESS',   label: 'Express'   },
+  { value: 'EXECUTIVE', label: 'Executive' },
+  { value: 'TRAVEL',    label: 'Travel'    },
+  { value: 'PRIORITY',  label: 'Priority'  },
+];
+
+// ─── Field wrapper ────────────────────────────────────────────────────────────
+
+function Field({
+  label,
+  id,
+  children,
+}: {
+  label: string;
+  id: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-[10px] font-mono uppercase tracking-widest text-slate-400">
+      <label
+        htmlFor={id}
+        className="text-[10px] font-mono uppercase tracking-widest text-slate-400"
+      >
         {label}
       </label>
       {children}
@@ -46,31 +91,42 @@ function Field({ label, id, children }: { label: string; id: string; children: R
 const inputCls =
   'bg-[#0d1220] border border-neutral-800 rounded text-slate-100 text-sm px-3 py-2.5 placeholder:text-neutral-600 focus:outline-none focus:border-amber-500/50 transition-colors';
 
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
 export default function NewBookingPage() {
-  const router = useRouter();
+  const router                       = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [form, setForm] = useState<FormState>(INITIAL);
-  const [error, setError] = useState<string | null>(null);
+  const [form, setForm]              = useState<FormState>(INITIAL);
+  const [error, setError]            = useState<string | null>(null);
 
-  const set = (key: keyof FormState, value: string | boolean) =>
+  function set(key: keyof FormState, value: string | boolean): void {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
 
-  const handleSubmit = () => {
+  function handleSubmit(): void {
     setError(null);
 
-    // Basic client-side validation
     if (!form.origin_address || !form.destination_address) {
       setError('Origin and destination addresses are required.');
       return;
     }
+
     const oLat = parseFloat(form.origin_lat);
     const oLng = parseFloat(form.origin_lng);
     const dLat = parseFloat(form.destination_lat);
     const dLng = parseFloat(form.destination_lng);
+
     if ([oLat, oLng, dLat, dLng].some(isNaN)) {
       setError('All coordinate fields must be valid numbers.');
       return;
     }
+
+    const passengerCount = parseInt(form.passenger_count, 10);
+    if (isNaN(passengerCount) || passengerCount < 1) {
+      setError('Passenger count must be at least 1.');
+      return;
+    }
+
     if (form.is_priority && !form.negotiated_fare) {
       setError('A negotiated fare is required for PRIORITY bookings.');
       return;
@@ -83,33 +139,48 @@ export default function NewBookingPage() {
     startTransition(async () => {
       try {
         const result = await processBooking({
-          origin_address: form.origin_address,
-          origin_lat: oLat,
-          origin_lng: oLng,
+          // ── Required fields now fully supplied ──────────────────────
+          routeId:             '',                              // manual entry — no pre-seeded route
+          vehicleClass:        form.vehicle_class,
+          serviceCategory:     form.service_category,
+          passengerCount,
+          // ── Geodetic fields ─────────────────────────────────────────
+          origin_address:      form.origin_address,
+          origin_lat:          oLat,
+          origin_lng:          oLng,
           destination_address: form.destination_address,
-          destination_lat: dLat,
-          destination_lng: dLng,
-          category: form.category,
-          is_priority: form.is_priority,
-          scheduled_at: form.scheduled_at || undefined,
+          destination_lat:     dLat,
+          destination_lng:     dLng,
+          // ── Service classification ──────────────────────────────────
+          category:            form.category,
+          is_priority:         form.is_priority,
+          // ── Optional fields ─────────────────────────────────────────
+          scheduled_at:        form.scheduled_at || undefined,
           negotiated_fare_kobo: fareKobo,
         });
 
         if (result?.error) {
           setError(result.error);
-        } else {
-          router.push('/bookings');
+          return;
         }
-      } catch (e: any) {
-        setError(e.message ?? 'Booking submission failed.');
+
+        if (result?.checkoutUrl) {
+          window.location.href = result.checkoutUrl;
+          return;
+        }
+
+        router.push('/bookings');
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : 'Booking submission failed.');
       }
     });
-  };
+  }
 
   return (
-    <main className="min-h-screen bg-[#090D16] text-slate-100">
-      {/* Sticky header */}
-      <header className="sticky top-0 z-30 bg-[#090D16]/90 backdrop-blur border-b border-neutral-800 px-4 py-3 flex items-center gap-3">
+    <main className="min-h-screen bg-[#090d16] text-slate-100">
+
+      {/* ── Sticky Header ─────────────────────────────────────────────────── */}
+      <header className="sticky top-0 z-30 bg-[#090d16]/90 backdrop-blur border-b border-neutral-800 px-4 py-3 flex items-center gap-3">
         <Navigation className="h-4 w-4 text-amber-500" />
         <span className="font-mono text-xs uppercase tracking-widest text-slate-300">
           New Booking
@@ -118,14 +189,18 @@ export default function NewBookingPage() {
 
       <div className="max-w-xl mx-auto px-4 py-8 space-y-6">
 
-        {/* PRIORITY toggle */}
+        {/* ── Priority Toggle ───────────────────────────────────────────── */}
         <div
+          role="switch"
+          aria-checked={form.is_priority}
+          tabIndex={0}
+          onClick={() => set('is_priority', !form.is_priority)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') set('is_priority', !form.is_priority); }}
           className={`flex items-center justify-between p-4 rounded-lg border transition-colors cursor-pointer select-none ${
             form.is_priority
               ? 'bg-amber-500/10 border-amber-500/40'
               : 'bg-[#0d1220] border-neutral-800'
           }`}
-          onClick={() => set('is_priority', !form.is_priority)}
         >
           <div>
             <p className="font-mono text-xs font-bold uppercase tracking-widest text-slate-200 flex items-center gap-2">
@@ -136,21 +211,20 @@ export default function NewBookingPage() {
               Guaranteed seat assignment · Negotiated fare · 25% escrow reserve
             </p>
           </div>
-          {/* Toggle pill */}
           <div
             className={`w-10 h-5 rounded-full transition-colors relative ${
               form.is_priority ? 'bg-amber-500' : 'bg-neutral-700'
             }`}
           >
             <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#090D16] transition-transform ${
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#090d16] transition-transform ${
                 form.is_priority ? 'translate-x-5' : 'translate-x-0.5'
               }`}
             />
           </div>
         </div>
 
-        {/* Service class */}
+        {/* ── Service Class (SHARE / CHARTER) ───────────────────────────── */}
         <Field label="Service Class" id="category">
           <div className="grid grid-cols-2 gap-2">
             {(['SHARE', 'CHARTER'] as const).map((c) => (
@@ -170,7 +244,54 @@ export default function NewBookingPage() {
           </div>
         </Field>
 
-        {/* Origin */}
+        {/* ── Service Category ──────────────────────────────────────────── */}
+        <Field label="Service Category" id="service_category">
+          <select
+            id="service_category"
+            value={form.service_category}
+            onChange={(e) => set('service_category', e.target.value as ServiceCategory)}
+            className={inputCls}
+          >
+            {SERVICE_CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {/* ── Vehicle Class ─────────────────────────────────────────────── */}
+        <Field label="Vehicle Class" id="vehicle_class">
+          <select
+            id="vehicle_class"
+            value={form.vehicle_class}
+            onChange={(e) => set('vehicle_class', e.target.value)}
+            className={inputCls}
+          >
+            {VEHICLE_CLASS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {/* ── Passenger Count ───────────────────────────────────────────── */}
+        <Field label="Passengers" id="passenger_count">
+          <input
+            id="passenger_count"
+            type="number"
+            min={1}
+            max={14}
+            className={inputCls}
+            placeholder="1"
+            value={form.passenger_count}
+            onChange={(e) => set('passenger_count', e.target.value)}
+            inputMode="numeric"
+          />
+        </Field>
+
+        {/* ── Origin ────────────────────────────────────────────────────── */}
         <div className="space-y-3">
           <p className="font-mono text-[10px] uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
             <MapPin className="h-3 w-3 text-amber-500" /> Origin
@@ -208,7 +329,7 @@ export default function NewBookingPage() {
           </div>
         </div>
 
-        {/* Destination */}
+        {/* ── Destination ───────────────────────────────────────────────── */}
         <div className="space-y-3">
           <p className="font-mono text-[10px] uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
             <Navigation className="h-3 w-3 text-amber-500" /> Destination
@@ -246,7 +367,7 @@ export default function NewBookingPage() {
           </div>
         </div>
 
-        {/* Scheduled departure */}
+        {/* ── Scheduled Departure ───────────────────────────────────────── */}
         <Field label="Scheduled Departure (optional)" id="scheduled_at">
           <div className="relative">
             <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-500 pointer-events-none" />
@@ -260,7 +381,7 @@ export default function NewBookingPage() {
           </div>
         </Field>
 
-        {/* Negotiated fare — only when PRIORITY */}
+        {/* ── Negotiated Fare — PRIORITY only ──────────────────────────── */}
         {form.is_priority && (
           <Field label="Negotiated Fare (₦)" id="negotiated_fare">
             <div className="relative">
@@ -282,7 +403,7 @@ export default function NewBookingPage() {
           </Field>
         )}
 
-        {/* Error banner */}
+        {/* ── Error Banner ──────────────────────────────────────────────── */}
         {error && (
           <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded px-3 py-2.5">
             <AlertTriangle className="h-3.5 w-3.5 text-red-400 mt-0.5 shrink-0" />
@@ -290,15 +411,16 @@ export default function NewBookingPage() {
           </div>
         )}
 
-        {/* Submit */}
+        {/* ── Submit ────────────────────────────────────────────────────── */}
         <button
           type="button"
           onClick={handleSubmit}
           disabled={isPending}
-          className="w-full flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 disabled:bg-amber-500/40 disabled:cursor-not-allowed text-[#090D16] font-mono font-bold text-xs uppercase tracking-widest py-3.5 rounded transition-colors"
+          className="w-full flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 disabled:bg-amber-500/40 disabled:cursor-not-allowed text-[#090d16] font-mono font-bold text-xs uppercase tracking-widest py-3.5 rounded transition-colors"
         >
           {isPending ? 'Submitting Reservation…' : 'Confirm Booking'}
         </button>
+
       </div>
     </main>
   );
