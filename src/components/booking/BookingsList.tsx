@@ -20,7 +20,7 @@ import {
 interface BookingRow {
   id: string;
   status: string;
-  category: 'CHARTER' | 'SHARED';
+  category: 'CHARTER' | 'SHARE';
   origin_address: string;
   destination_address: string;
   scheduled_at: string | null;
