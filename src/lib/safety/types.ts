@@ -10,7 +10,6 @@ export type InstinctSensitivity  = 'low' | 'medium' | 'high';
 export type SessionStatus        = 'armed' | 'recording' | 'paused' | 'uploading' | 'synced' | 'aborted';
 export type UploadStatus         = 'pending' | 'uploading' | 'uploaded' | 'failed';
 export type NetworkState         = 'wifi' | 'cellular' | 'offline-cached';
-
 export type PermissionType =
   | 'location_foreground'
   | 'location_background'
@@ -20,7 +19,6 @@ export type PermissionType =
   | 'escort_feature'
   | 'autodialer_feature'
   | 'contact_tracking_share';
-
 export type PermissionAction = 'granted' | 'revoked' | 'denied';
 
 export interface EscortPreferences {

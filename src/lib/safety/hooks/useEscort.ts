@@ -6,9 +6,9 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { escortEngine, type EscortEngineState }      from '../escort-engine';
-import { escortStorage }                             from '../escort-storage';
-import type { EscortPreferences, EscortSession }     from '../types';
+import { escortEngine, type EscortEngineState }     from '../escort-engine';
+import { escortStorage }                            from '../escort-storage';
+import type { EscortPreferences, EscortSession }    from '../types';
 
 export interface UseEscortReturn {
   state:          EscortEngineState;
@@ -22,27 +22,39 @@ export interface UseEscortReturn {
 }
 
 export function useEscort(userId: string): UseEscortReturn {
-  const [state, setState]               = useState<EscortEngineState>(escortEngine.getState());
-  const [prefs, setPrefs]               = useState<EscortPreferences | null>(null);
+  const [state, setState]             = useState<EscortEngineState>(escortEngine.getState());
+  const [prefs, setPrefs]             = useState<EscortPreferences | null>(null);
   const [prefsLoading, setPrefsLoading] = useState(true);
-  const [pendingUploads, setPending]    = useState(0);
-  const unsubRef                        = useRef<(() => void) | null>(null);
+  const [pendingUploads, setPending]  = useState(0);
+  const unsubRef                      = useRef<(() => void) | null>(null);
 
-  // == MODIFICATION: RUNTIME ENGINE LIFECYCLE POOL FROM CODE 1 ==
   useEffect(() => {
     unsubRef.current = escortEngine.subscribe((nextState) => setState(nextState));
-    const refreshPending = async () => setPending(await escortStorage.pendingCount());
+
+    const refreshPending = async () => {
+      const count = await escortStorage.pendingCount();
+      setPending(count);
+    };
+
     refreshPending();
     const interval = setInterval(refreshPending, 5000);
-    return () => { if (unsubRef.current) unsubRef.current(); clearInterval(interval); };
+
+    return () => {
+      if (unsubRef.current) unsubRef.current();
+      clearInterval(interval);
+    };
   }, []);
 
   useEffect(() => {
     async function loadPrefs() {
       try {
         const res = await fetch('/api/safety/escort/preferences');
-        if (res.ok) { const json = await res.json(); setPrefs(json.prefs); }
-      } catch { /* Fail-silent boundary */ } finally { setPrefsLoading(false); }
+        if (res.ok) {
+          const json = await res.json();
+          setPrefs(json.prefs);
+        }
+      } catch { /* fail-silent boundary */ }
+      finally { setPrefsLoading(false); }
     }
     if (userId) loadPrefs();
   }, [userId]);
@@ -55,22 +67,24 @@ export function useEscort(userId: string): UseEscortReturn {
   const start = useCallback(async (tripId: string | null = null) => {
     if (!prefs) return null;
     const sessionId = crypto.randomUUID();
+
     await fetch('/api/safety/escort/session', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      // snake_case property access to match EscortPreferences contract
+      // preferred_mode snake_case per EscortPreferences (FIX 1)
       body:    JSON.stringify({ tripId, mode: prefs.preferred_mode }),
     });
+
     return escortEngine.startSession(userId, tripId, sessionId);
   }, [prefs, userId]);
 
   const stop = useCallback(async () => {
     const session = await escortEngine.stopSession();
     if (session) {
-      // == MODIFICATION: CODE 1 PATCH ROUTE ALIGNMENT MATCH ==
       await fetch('/api/safety/escort/session', {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
+        // ended_at snake_case per EscortSession (FIX 1) — was session.endedAt (error)
         body:    JSON.stringify({ sessionId: session.id, status: 'synced', endedAt: session.ended_at }),
       });
     }
@@ -78,7 +92,11 @@ export function useEscort(userId: string): UseEscortReturn {
   }, []);
 
   const savePrefs = useCallback(async (update: Partial<EscortPreferences>) => {
-    const res  = await fetch('/api/safety/escort/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(update) });
+    const res  = await fetch('/api/safety/escort/preferences', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(update),
+    });
     const json = await res.json();
     if (res.ok) setPrefs(json.prefs);
   }, []);
