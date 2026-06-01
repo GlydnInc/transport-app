@@ -50,7 +50,7 @@ export default function EmergencyContacts({ passengerId, initialContacts, onUpse
     }
 
     startTransition(async () => {
-      const supabase = createClient() as any;
+      const supabase = await createClient() as any;
       try {
         const { data, error } = await supabase.rpc('upsert_emergency_contact', {
           p_user_id:      passengerId,

@@ -15,7 +15,7 @@ export default function EscortToggle({ userId, initialEnabled }: EscortTogglePro
   const handleToggle = () => {
     const nextState = !isEnabled;
     startTransition(async () => {
-      const supabase = createClient() as any;
+      const supabase = await createClient() as any;
       try {
         const { error } = await supabase
           .from('escort_preferences')
