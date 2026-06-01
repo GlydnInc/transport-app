@@ -1,179 +1,141 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { computeFare, DEFAULT_OVERRIDES } from '@/lib/pricingEngine';
-import { createBooking } from '@/lib/booking-engine';
-import type { BookingDraft } from './RouteSearchShell';
+import React from 'react';
+import { formatKoboAsNaira } from '@/lib/pricingEngine';
+import { Receipt, Zap, Clock, MapPin, Users, Tag, ShieldCheck } from 'lucide-react';
 
-function formatNaira(kobo: number): string {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    minimumFractionDigits: 2,
-  }).format(kobo / 100);
+export interface FareSummaryProps {
+  baseFareKobo:     number;
+  distanceFareKobo: number;
+  timeFareKobo:     number;
+  surgeAmountKobo:  number;
+  platformFeeKobo:  number;
+  taxAmountKobo:    number;
+  discountKobo:     number;
+  totalFareKobo:    number;
+  isPeak:           boolean;
+  distanceKm:       number;
+  durationSec:      number;
+  seatsBooked:      number;
+  rideClass:        'BUS' | 'CAR';
+  category:         'SHARED' | 'CHARTER';
 }
 
-function LabelRow({
+function Row({
   label,
   value,
-  bold,
+  accent,
+  icon,
 }: {
   label: string;
   value: string;
-  bold?: boolean;
+  accent?: string;
+  icon?: React.ReactNode;
 }) {
   return (
-    <div className={`flex justify-between text-sm ${bold ? 'font-semibold' : 'text-muted-foreground'}`}>
-      <span>{label}</span>
-      <span className={bold ? 'text-foreground' : ''}>{value}</span>
+    <div className="flex items-center justify-between py-1.5 border-b border-neutral-800/50 last:border-0">
+      <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-slate-400">
+        {icon}
+        {label}
+      </span>
+      <span className={`font-mono text-xs font-semibold ${accent ?? 'text-slate-200'}`}>
+        {value}
+      </span>
     </div>
   );
 }
 
 export default function FareSummary({
-  draft,
-  userId,
-  onBack,
-}: {
-  draft: BookingDraft;
-  userId: string;
-  onBack: () => void;
-}) {
-  const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Compute fare client-side for display using default overrides
-  // Server will recompute against live admin overrides on createBooking
-  const breakdown = computeFare({
-    vehicleModel: draft.route.vehicle_model,
-    passengerCount: draft.passengerCount,
-  } as any) as any;
-
-  async function handleConfirmAndPay() {
-    setError(null);
-    setLoading(true);
-
-    // Step 1: Create booking record in DB
-    const result = await createBooking({
-      userId,
-      routeId: draft.route.id,
-      seatClass: draft.seatClass as any,
-      tripType: draft.tripType as any,
-      luggageTier: draft.luggageTier as any,
-      passengerCount: draft.passengerCount,
-    });
-
-    if (!result.success || !result.booking) {
-      setError(result.error ?? 'Failed to create booking.');
-      setLoading(false);
-      return;
-    }
-
-    // Step 2: Initiate Kora Pay checkout
-    const payRes = await fetch('/api/payments/initiate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bookingId: result.booking.id }),
-    });
-
-    const payData = await payRes.json();
-
-    if (!payRes.ok || !payData.checkoutUrl) {
-      setError(payData.error ?? 'Payment initiation failed.');
-      setLoading(false);
-      return;
-    }
-
-    // Step 3: Redirect to Kora Pay hosted checkout
-    router.push(payData.checkoutUrl);
-  }
+  baseFareKobo,
+  distanceFareKobo,
+  timeFareKobo,
+  surgeAmountKobo,
+  platformFeeKobo,
+  taxAmountKobo,
+  discountKobo,
+  totalFareKobo,
+  isPeak,
+  distanceKm,
+  durationSec,
+  seatsBooked,
+  rideClass,
+  category,
+}: FareSummaryProps) {
+  const durationMin = Math.ceil(durationSec / 60);
 
   return (
-    <div className="space-y-5">
-      {/* Route summary */}
-      <div className="rounded-md border border-border bg-muted px-4 py-3 space-y-1">
-        <p className="font-semibold text-sm">
-          {draft.route.origin} → {draft.route.destination}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {new Date(draft.route.departure_time).toLocaleString('en-NG', {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </p>
-      </div>
-
-      {/* Booking options summary */}
-      <div className="rounded-md border border-border bg-card px-4 py-3 space-y-2">
-        <LabelRow label="Seat Class" value={draft.seatClass} />
-        <LabelRow label="Trip Type" value={draft.tripType.replace('_', ' ')} />
-        <LabelRow label="Luggage" value={draft.luggageTier} />
-        <LabelRow
-          label="Passengers"
-          value={`${draft.passengerCount} passenger${draft.passengerCount > 1 ? 's' : ''}`}
-        />
-      </div>
-
-      {/* Fare breakdown */}
-      <div className="rounded-md border border-border bg-card px-4 py-4 space-y-3">
-        <p className="text-sm font-semibold">Fare Breakdown</p>
-        <div className="space-y-2">
-          <LabelRow
-            label="Base Fare"
-            value={formatNaira(breakdown.baseFareKobo)}
-          />
-          {breakdown.luggageFeeKobo > 0 && (
-            <LabelRow
-              label="Luggage Fee"
-              value={formatNaira(breakdown.luggageFeeKobo)}
-            />
-          )}
-          <LabelRow
-            label="Surcharge"
-            value={formatNaira(breakdown.surchargeKobo)}
-          />
-          <div className="border-t border-border pt-2">
-            <LabelRow
-              label="Total"
-              value={formatNaira(breakdown.totalKobo)}
-              bold
-            />
-          </div>
+    <div className="w-full rounded-xl border border-neutral-800 bg-[#090d16] p-5 shadow-2xl">
+      {/* Header */}
+      <div className="mb-4 flex items-center justify-between border-b border-neutral-800 pb-3">
+        <div className="flex items-center gap-2">
+          <Receipt className="h-4 w-4 text-amber-500" />
+          <h3 className="font-mono text-sm font-bold uppercase tracking-widest text-slate-100">
+            Fare Breakdown
+          </h3>
         </div>
-        <p className="text-xs text-muted-foreground">
-          * Final fare is confirmed at checkout. Displayed amount uses standard rates.
-        </p>
+        <div className="flex items-center gap-2">
+          {isPeak && (
+            <span className="flex items-center gap-1 rounded border border-amber-600/40 bg-amber-900/20 px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest text-amber-400">
+              <Zap className="h-2.5 w-2.5" /> Peak
+            </span>
+          )}
+          <span className="rounded border border-neutral-700 bg-neutral-800/40 px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest text-slate-400">
+            {rideClass}
+          </span>
+          <span className="rounded border border-neutral-700 bg-neutral-800/40 px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest text-slate-400">
+            {category}
+          </span>
+        </div>
       </div>
 
-      {error && (
-        <p className="text-sm text-destructive rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-3 pt-1">
-        <button
-          type="button"
-          onClick={onBack}
-          disabled={loading}
-          className="flex-1 rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-accent transition-colors disabled:opacity-50"
-        >
-          Back
-        </button>
-        <button
-          type="button"
-          onClick={handleConfirmAndPay}
-          disabled={loading}
-          className="flex-1 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
-        >
-          {loading ? 'Processing…' : 'Confirm & Pay'}
-        </button>
+      {/* Trip Metadata */}
+      <div className="mb-4 grid grid-cols-3 gap-2">
+        <div className="rounded border border-neutral-800 bg-[#0f172a]/60 p-2 text-center">
+          <MapPin className="mx-auto mb-0.5 h-3 w-3 text-neutral-500" />
+          <p className="font-mono text-[10px] text-neutral-500 uppercase tracking-widest">Distance</p>
+          <p className="font-mono text-xs font-bold text-slate-200">{distanceKm.toFixed(1)} km</p>
+        </div>
+        <div className="rounded border border-neutral-800 bg-[#0f172a]/60 p-2 text-center">
+          <Clock className="mx-auto mb-0.5 h-3 w-3 text-neutral-500" />
+          <p className="font-mono text-[10px] text-neutral-500 uppercase tracking-widest">Duration</p>
+          <p className="font-mono text-xs font-bold text-slate-200">{durationMin} min</p>
+        </div>
+        <div className="rounded border border-neutral-800 bg-[#0f172a]/60 p-2 text-center">
+          <Users className="mx-auto mb-0.5 h-3 w-3 text-neutral-500" />
+          <p className="font-mono text-[10px] text-neutral-500 uppercase tracking-widest">Seats</p>
+          <p className="font-mono text-xs font-bold text-slate-200">{seatsBooked}</p>
+        </div>
       </div>
+
+      {/* Fare Rows */}
+      <div className="mb-4 space-y-0">
+        <Row label="Base Fare"     value={formatKoboAsNaira(baseFareKobo)}     icon={<Receipt className="h-3 w-3" />} />
+        <Row label="Distance Fare" value={formatKoboAsNaira(distanceFareKobo)} icon={<MapPin className="h-3 w-3" />} />
+        <Row label="Time Fare"     value={formatKoboAsNaira(timeFareKobo)}     icon={<Clock className="h-3 w-3" />} />
+        {surgeAmountKobo > 0 && (
+          <Row label="Surge Premium" value={formatKoboAsNaira(surgeAmountKobo)} accent="text-amber-400" icon={<Zap className="h-3 w-3" />} />
+        )}
+        <Row label="Platform Fee"  value={formatKoboAsNaira(platformFeeKobo)}  icon={<ShieldCheck className="h-3 w-3" />} />
+        <Row label="Tax (VAT)"     value={formatKoboAsNaira(taxAmountKobo)}    icon={<Receipt className="h-3 w-3" />} />
+        {discountKobo > 0 && (
+          <Row label="Discount" value={`-${formatKoboAsNaira(discountKobo)}`} accent="text-green-400" icon={<Tag className="h-3 w-3" />} />
+        )}
+      </div>
+
+      {/* Total */}
+      <div className="flex items-center justify-between rounded border border-amber-600/30 bg-amber-900/10 px-4 py-3">
+        <span className="font-mono text-xs font-bold uppercase tracking-widest text-slate-300">
+          Total Payable
+        </span>
+        <span className="font-mono text-lg font-black text-amber-400">
+          {formatKoboAsNaira(totalFareKobo)}
+        </span>
+      </div>
+
+      {/* Kobo integer disclosure */}
+      <p className="mt-2 text-center font-mono text-[9px] uppercase tracking-widest text-neutral-600">
+        All values computed and stored in Kobo integers
+      </p>
     </div>
   );
 }

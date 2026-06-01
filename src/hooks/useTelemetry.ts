@@ -104,6 +104,7 @@ async function resolveEmergencyContacts(passengerId: string): Promise<EmergencyC
     .select('full_name, phone_number, email')
     .eq('passenger_id', passengerId)
     .limit(3);
+
   if (error || !data || data.length < 3) {
     throw new Error(
       `EMERGENCY_CONTACT_INVARIANT_VIOLATION: passenger ${passengerId} has ${data?.length ?? 0}/3 contacts`,
@@ -120,14 +121,17 @@ async function resolveEmergencyContacts(passengerId: string): Promise<EmergencyC
 export async function broadcastSOS(payload: SOSPayload): Promise<void> {
   const supabase = createClient() as any;
   const contacts = await resolveEmergencyContacts(payload.passengerId);
+
   const position = await new Promise<GeolocationPosition>((res, rej) =>
     navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 8000 }),
   );
+
   const channelMatrix: Record<string, SOSContactChannelState> = {
     sms:   'pending',
     email: 'pending',
     voice: 'pending',
   };
+
   await supabase.from('sos_escalations').insert({
     passenger_id:       payload.passengerId,
     passenger_name:     payload.passengerName,
@@ -188,6 +192,7 @@ export function useTelemetry(config: TelemetryConfig | null) {
           integrity_score:     integrityScore,
           pinged_at:           new Date(timestamp).toISOString(),
         });
+
         prevCoords.current    = coords;
         prevTimestamp.current = timestamp;
       },
