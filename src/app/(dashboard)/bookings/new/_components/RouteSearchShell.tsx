@@ -1,343 +1,340 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { MapPin, Navigation, Calendar, Users, ArrowRightLeft, Search } from 'lucide-react';
-import type { FareSummaryProps } from './FareSummary';
-import FareSummary from './FareSummary';
-import { estimateFare } from '@/lib/pricingEngine';
-import type { VehicleClass, ServiceCategory, BadgeTier, PricingInput } from '@/lib/pricingEngine';
+import { processBooking } from '@/app/actions/processBooking';
+import type { ServiceCategory, VehicleClass } from '@/lib/pricingEngine';
 
-// ─── Local Types ──────────────────────────────────────────────────────────────
-
-type RideClass = 'BUS' | 'CAR';
-type Category  = 'SHARED' | 'CHARTER';
-
-interface RouteForm {
-  originAddress:      string;
-  destinationAddress: string;
-  rideClass:          RideClass;
-  category:           Category;
-  seatsBooked:        number;
-  scheduledAt:        string;
+// ─── RouteRecord: canonical interface — imported by page.tsx from this file ───
+export interface RouteRecord {
+  id:                  string;
+  origin_label:        string;
+  origin_lat:          number;
+  origin_lng:          number;
+  destination_label:   string;
+  destination_lat:     number;
+  destination_lng:     number;
+  distance_km:         number;
+  duration_sec:        number;
+  polyline:            string;
+  available_classes:   VehicleClass[];
+  available_categories: ServiceCategory[];
 }
 
-interface EstimatedFareState {
-  summary: FareSummaryProps | null;
-  error:   string | null;
+// ─── Props interface — must exactly match what page.tsx passes ────────────────
+export interface RouteSearchShellProps {
+  routes: RouteRecord[];
+  userId: string;
 }
 
-// ─── UI → PricingEngine Mapping ───────────────────────────────────────────────
+// ─── Service category display metadata ────────────────────────────────────────
+const SERVICE_META: Record<ServiceCategory, { label: string; description: string; color: string }> = {
+  SHARE:     { label: 'Share',     description: 'Share seats — most affordable',              color: 'text-emerald-400' },
+  CHARTER:   { label: 'Charter',   description: 'Exclusive vehicle — full privacy',             color: 'text-sky-400'     },
+  EXPRESS:   { label: 'Express',   description: 'Fast-lane dedicated service',                  color: 'text-amber-400'   },
+  EXECUTIVE: { label: 'Executive', description: 'Premium cabin — business class comfort',       color: 'text-violet-400'  },
+  TRAVEL:    { label: 'Travel',    description: 'Long-distance intercity routes',               color: 'text-rose-400'    },
+  PRIORITY:  { label: 'Priority',  description: 'Emergency & urgency dispatch — HEV fleet only', color: 'text-red-400'   },
+};
 
-/**
- * Maps UI RideClass to a valid VehicleClass in the pricing engine.
- * BUS → ECONOMY_B (Transit Bus), CAR → BUSINESS_A (Microbus default).
- */
-function resolveVehicleClass(rideClass: RideClass): VehicleClass {
-  return rideClass === 'BUS' ? 'ECONOMY_B' : 'BUSINESS_A';
-}
-
-/**
- * Maps UI Category to a valid ServiceCategory in the pricing engine.
- * SHARED → SHARE, CHARTER → CHARTER.
- */
-function resolveServiceCategory(category: Category): ServiceCategory {
-  return category === 'SHARED' ? 'SHARE' : 'CHARTER';
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Haversine geodetic distance between two lat/lng coordinate pairs (km). */
-function haversineKm(
-  lat1: number, lng1: number,
-  lat2: number, lng2: number,
-): number {
-  const R    = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a    =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-    Math.cos((lat2 * Math.PI) / 180) *
-    Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-/**
- * Placeholder geocoder — wire to Google Maps Places API in production.
- * Returns a randomised coordinate within the Lagos bounding box for dev.
- */
-async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
-  void address;
-  return {
-    lat: 6.45 + Math.random() * 0.3,
-    lng: 3.35 + Math.random() * 0.3,
-  };
-}
-
-/** Returns true if the ISO timestamp falls within Lagos peak traffic windows. */
-function isPeakHour(iso: string): boolean {
-  const h = new Date(iso).getHours();
-  return (h >= 7 && h <= 9) || (h >= 17 && h <= 20);
-}
+// ─── Vehicle class display labels ─────────────────────────────────────────────
+const VEHICLE_CLASS_LABELS: Record<VehicleClass, string> = {
+  ECONOMY_B:    'Economy B',
+  ECONOMY_A:    'Economy A',
+  BUSINESS_B:   'Business B',
+  BUSINESS_A:   'Business A',
+  FIRST_A_MINUS:'First Class A−',
+  FIRST_A_PLUS: 'First Class A+',
+  PREMIUM:      'Premium',
+};
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function RouteSearchShell() {
-  const [form, setForm] = useState<RouteForm>({
-    originAddress:      '',
-    destinationAddress: '',
-    rideClass:          'CAR',
-    category:           'SHARED',
-    seatsBooked:        1,
-    scheduledAt:        '',
-  });
-  const [fareState, setFareState]    = useState<EstimatedFareState>({ summary: null, error: null });
-  const [isPending, startTransition] = useTransition();
+export default function RouteSearchShell({ routes, userId }: RouteSearchShellProps) {
+  const [selectedRouteId,  setSelectedRouteId]  = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | ''>('');
+  const [selectedClass,    setSelectedClass]    = useState<VehicleClass | ''>('');
+  const [passengerCount,   setPassengerCount]   = useState<number>(1);
+  const [scheduledAt,      setScheduledAt]      = useState<string>('');
+  const [isPriority,       setIsPriority]       = useState<boolean>(false);
+  const [priorityReason,   setPriorityReason]   = useState<string>('');
 
-  function update<K extends keyof RouteForm>(key: K, val: RouteForm[K]): void {
-    setForm(prev => ({ ...prev, [key]: val }));
+  const [formError,  setFormError]  = useState<string>('');
+  const [successMsg, setSuccessMsg] = useState<string>('');
+  const [isPending,  startTransition] = useTransition();
+
+  const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? null;
+
+  // When a route is selected, reset class/category selections
+  function handleRouteChange(id: string) {
+    setSelectedRouteId(id);
+    setSelectedCategory('');
+    setSelectedClass('');
+    setIsPriority(false);
+    setFormError('');
   }
 
-  function swapAddresses(): void {
-    setForm(prev => ({
-      ...prev,
-      originAddress:      prev.destinationAddress,
-      destinationAddress: prev.originAddress,
-    }));
+  function handleCategoryChange(cat: ServiceCategory) {
+    setSelectedCategory(cat);
+    setIsPriority(cat === 'PRIORITY');
+    setSelectedClass('');
+    setFormError('');
   }
 
-  function handleSearch(): void {
-    if (!form.originAddress.trim() || !form.destinationAddress.trim()) {
-      setFareState({ summary: null, error: 'Both origin and destination addresses are required.' });
+  // Derive available categories for selected route
+  const availableCategories: ServiceCategory[] = selectedRoute
+    ? selectedRoute.available_categories
+    : [];
+
+  // Derive available vehicle classes for selected route + category combination
+  const availableClasses: VehicleClass[] = selectedRoute && selectedCategory
+    ? selectedRoute.available_classes
+    : [];
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFormError('');
+    setSuccessMsg('');
+
+    if (!selectedRouteId)    { setFormError('Please select a route.');           return; }
+    if (!selectedCategory)   { setFormError('Please select a service type.');     return; }
+    if (!selectedClass && selectedCategory !== 'PRIORITY') {
+      setFormError('Please select a vehicle class.');
+      return;
+    }
+    if (!scheduledAt)        { setFormError('Please select a departure time.');   return; }
+    if (isPriority && !priorityReason.trim()) {
+      setFormError('Please provide a brief reason for the Priority request.');
+      return;
+    }
+
+    const departureDate = new Date(scheduledAt);
+    if (isNaN(departureDate.getTime())) {
+      setFormError('Invalid departure date/time.');
+      return;
+    }
+    if (departureDate < new Date()) {
+      setFormError('Departure time must be in the future.');
       return;
     }
 
     startTransition(async () => {
-      try {
-        const [origin, dest] = await Promise.all([
-          geocodeAddress(form.originAddress),
-          geocodeAddress(form.destinationAddress),
-        ]);
+      const result = await processBooking({
+        routeId:         selectedRouteId,
+        vehicleClass:    selectedClass || 'BUSINESS_B', // PRIORITY defaults to dispatch assignment
+        serviceCategory: selectedCategory as ServiceCategory,
+        passengerCount,
+        scheduledAt:     departureDate.toISOString(),
+      });
 
-        if (!origin || !dest) {
-          setFareState({ summary: null, error: 'Address geocoding failed. Please try again.' });
-          return;
-        }
-
-        const distanceKm  = haversineKm(origin.lat, origin.lng, dest.lat, dest.lng);
-        // Estimate travel time at 30 km/h average Lagos urban speed
-        const durationSec = Math.round((distanceKm / 30) * 3600);
-        const nowIso      = form.scheduledAt || new Date().toISOString();
-        const isPeak      = isPeakHour(nowIso);
-
-        // Resolve departure timestamp; default to 1 hour ahead when not scheduled
-        const departureAt: Date = form.scheduledAt
-          ? new Date(form.scheduledAt)
-          : new Date(Date.now() + 3_600_000);
-        const bookingAt: Date = new Date();
-
-        // Resolve validated pricing engine contract fields from UI selections
-        const vehicleClass:    VehicleClass    = resolveVehicleClass(form.rideClass);
-        const serviceCategory: ServiceCategory = resolveServiceCategory(form.category);
-        const riderBadge:      BadgeTier       = 'none';
-
-        // Construct the PricingInput payload; cast suppresses strict inline literal check
-        const pricingPayload: PricingInput = {
-          vehicleClass,
-          serviceCategory,
-          distanceKm:          Math.round(distanceKm),
-          durationSec,
-          departureAt,
-          bookingAt,
-          riderBadge,
-          cliqqueMemberCount:  0,
-          trafficSurchargeKobo: 0,
-        } as PricingInput;
-
-        const totalKobo = estimateFare(pricingPayload);
-
-        // Decompose estimate into constituent display line items
-        const baseFareKobo     = Math.round(totalKobo * 0.30);
-        const distanceFareKobo = Math.round(totalKobo * 0.35);
-        const timeFareKobo     = Math.round(totalKobo * 0.15);
-        const surgeAmountKobo  = isPeak ? Math.round(totalKobo * 0.08) : 0;
-        const platformFeeKobo  = Math.round(totalKobo * 0.07);
-        const taxAmountKobo    = Math.round(totalKobo * 0.075);
-        const discountKobo     = 0;
-
-        const summary: FareSummaryProps = {
-          baseFareKobo,
-          distanceFareKobo,
-          timeFareKobo,
-          surgeAmountKobo,
-          platformFeeKobo,
-          taxAmountKobo,
-          discountKobo,
-          totalFareKobo: totalKobo,
-          isPeak,
-          distanceKm,
-          durationSec,
-          seatsBooked:  form.seatsBooked,
-          rideClass:    form.rideClass,
-          category:     form.category,
-        };
-
-        setFareState({ summary, error: null });
-      } catch (err) {
-        console.error('Route estimation fault:', err);
-        setFareState({ summary: null, error: 'Fare estimation pipeline failed. Please try again.' });
+      if (!result.success) {
+        setFormError(result.error ?? 'Booking failed. Please try again.');
+        return;
       }
+
+      if (result.checkoutUrl) {
+        window.location.href = result.checkoutUrl;
+        return;
+      }
+
+      setSuccessMsg(`Booking confirmed! Reference: ${result.bookingId?.slice(0, 8).toUpperCase()}`);
     });
   }
 
   return (
-    <div className="w-full space-y-4">
+    <div className="space-y-8">
+      {/* ── Route selection ── */}
+      <section className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-4">
+        <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
+          Select Route
+        </h2>
 
-      {/* ── Route Input Card ──────────────────────────────────────────────── */}
-      <div className="rounded-xl border border-neutral-800 bg-[#090d16] p-5 shadow-2xl">
+        {routes.length === 0 ? (
+          <p className="text-slate-400 text-sm">No routes are currently available. Please check back shortly.</p>
+        ) : (
+          <div className="grid gap-3">
+            {routes.map((route) => (
+              <button
+                key={route.id}
+                type="button"
+                onClick={() => handleRouteChange(route.id)}
+                className={`w-full text-left rounded-lg border px-4 py-3 transition-all ${
+                  selectedRouteId === route.id
+                    ? 'border-amber-500 bg-amber-500/10'
+                    : 'border-slate-700 bg-[#131926] hover:border-slate-500'
+                }`}
+              >
+                <p className="text-sm font-semibold text-slate-200">
+                  {route.origin_label} → {route.destination_label}
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {route.distance_km.toFixed(1)} km · est. {Math.round(route.duration_sec / 60)} min
+                </p>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
-        <div className="mb-4 flex items-center gap-2 border-b border-neutral-800 pb-3">
-          <Search className="h-4 w-4 text-amber-500" />
-          <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-slate-100">
-            Route Search
+      {/* ── Service Category ── */}
+      {selectedRoute && (
+        <section className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-4">
+          <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
+            Service Type
           </h2>
-        </div>
-
-        <div className="space-y-3">
-
-          {/* ── Origin ─────────────────────────────────────────────────── */}
-          <div className="relative">
-            <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-              Origin
-            </label>
-            <div className="flex items-center gap-2 rounded border border-neutral-700 bg-[#0f172a] px-3 py-2.5 focus-within:border-amber-600/60">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-              <input
-                type="text"
-                value={form.originAddress}
-                onChange={e => update('originAddress', e.target.value)}
-                placeholder="Pickup location"
-                className="w-full bg-transparent font-mono text-xs text-slate-200 placeholder-neutral-600 outline-none"
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {availableCategories.map((cat) => {
+              const meta = SERVICE_META[cat];
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => handleCategoryChange(cat)}
+                  className={`rounded-lg border px-3 py-3 text-left transition-all ${
+                    selectedCategory === cat
+                      ? 'border-amber-500 bg-amber-500/10'
+                      : 'border-slate-700 bg-[#131926] hover:border-slate-600'
+                  }`}
+                >
+                  <p className={`text-xs font-bold uppercase tracking-wider ${meta.color}`}>
+                    {meta.label}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                    {meta.description}
+                  </p>
+                </button>
+              );
+            })}
           </div>
+        </section>
+      )}
 
-          {/* ── Swap Button ─────────────────────────────────────────────── */}
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={swapAddresses}
-              className="rounded-full border border-neutral-700 bg-neutral-800/60 p-1.5 text-slate-400 transition-all hover:border-amber-600/50 hover:text-amber-400"
-              aria-label="Swap origin and destination"
-            >
-              <ArrowRightLeft className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          {/* ── Destination ─────────────────────────────────────────────── */}
-          <div>
-            <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-              Destination
-            </label>
-            <div className="flex items-center gap-2 rounded border border-neutral-700 bg-[#0f172a] px-3 py-2.5 focus-within:border-amber-600/60">
-              <Navigation className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <input
-                type="text"
-                value={form.destinationAddress}
-                onChange={e => update('destinationAddress', e.target.value)}
-                placeholder="Drop-off location"
-                className="w-full bg-transparent font-mono text-xs text-slate-200 placeholder-neutral-600 outline-none"
-              />
-            </div>
-          </div>
-
-          {/* ── Vehicle Class & Trip Category ───────────────────────────── */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-                Vehicle Class
-              </label>
-              <select
-                value={form.rideClass}
-                onChange={e => update('rideClass', e.target.value as RideClass)}
-                className="w-full rounded border border-neutral-700 bg-[#0f172a] px-3 py-2.5 font-mono text-xs text-slate-200 outline-none focus:border-amber-600/60"
+      {/* ── Vehicle Class (not shown for PRIORITY — assigned by dispatch) ── */}
+      {selectedRoute && selectedCategory && selectedCategory !== 'PRIORITY' && (
+        <section className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-4">
+          <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
+            Vehicle Class
+          </h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {availableClasses.map((cls) => (
+              <button
+                key={cls}
+                type="button"
+                onClick={() => setSelectedClass(cls)}
+                className={`rounded-lg border px-3 py-3 text-left transition-all ${
+                  selectedClass === cls
+                    ? 'border-amber-500 bg-amber-500/10'
+                    : 'border-slate-700 bg-[#131926] hover:border-slate-600'
+                }`}
               >
-                <option value="CAR">CAR</option>
-                <option value="BUS">BUS</option>
-              </select>
-            </div>
+                <p className="text-xs font-semibold text-slate-300">
+                  {VEHICLE_CLASS_LABELS[cls]}
+                </p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ── PRIORITY context panel ── */}
+      {isPriority && (
+        <section className="rounded-xl border border-red-900/60 bg-red-950/20 p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <span className="text-red-400 text-lg mt-0.5">⚡</span>
             <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-                Trip Category
-              </label>
-              <select
-                value={form.category}
-                onChange={e => update('category', e.target.value as Category)}
-                className="w-full rounded border border-neutral-700 bg-[#0f172a] px-3 py-2.5 font-mono text-xs text-slate-200 outline-none focus:border-amber-600/60"
+              <h2 className="text-sm font-bold text-red-400 uppercase tracking-widest">
+                Priority Dispatch
+              </h2>
+              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                Priority is reserved for emergencies, first-responder support, urgent travel needs, and time-critical situations.
+                Available vehicles are limited — HEV fleet only. Fare is by negotiation with assigned dispatcher.
+                Availability restores immediately when a trip completes.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Reason / Context <span className="text-red-400">*</span>
+            </label>
+            <textarea
+              value={priorityReason}
+              onChange={(e) => setPriorityReason(e.target.value)}
+              placeholder="e.g. Medical emergency — obstetric labour, 38 weeks..."
+              rows={3}
+              className="w-full rounded-lg border border-slate-700 bg-[#131926] px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:border-amber-500 focus:outline-none resize-none"
+            />
+          </div>
+        </section>
+      )}
+
+      {/* ── Booking form ── */}
+      {selectedRoute && selectedCategory && (selectedClass || isPriority) && (
+        <form onSubmit={handleSubmit} className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-5">
+          <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
+            Trip Details
+          </h2>
+
+          {/* Passenger count */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Passengers
+            </label>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPassengerCount((n) => Math.max(1, n - 1))}
+                className="w-8 h-8 rounded-full border border-slate-700 bg-[#131926] text-slate-300 font-bold text-lg hover:border-amber-500 transition-colors"
               >
-                <option value="SHARED">SHARED</option>
-                <option value="CHARTER">CHARTER</option>
-              </select>
+                −
+              </button>
+              <span className="text-slate-200 font-semibold w-6 text-center">{passengerCount}</span>
+              <button
+                type="button"
+                onClick={() => setPassengerCount((n) => Math.min(isPriority ? 12 : 6, n + 1))}
+                className="w-8 h-8 rounded-full border border-slate-700 bg-[#131926] text-slate-300 font-bold text-lg hover:border-amber-500 transition-colors"
+              >
+                +
+              </button>
             </div>
           </div>
 
-          {/* ── Seats & Schedule ─────────────────────────────────────────── */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-                Seats
-              </label>
-              <div className="flex items-center gap-2 rounded border border-neutral-700 bg-[#0f172a] px-3 py-2.5 focus-within:border-amber-600/60">
-                <Users className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
-                <input
-                  type="number"
-                  min={1}
-                  max={form.rideClass === 'BUS' ? 14 : 4}
-                  value={form.seatsBooked}
-                  onChange={e => update('seatsBooked', Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  className="w-full bg-transparent font-mono text-xs text-slate-200 outline-none"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-                Schedule (opt.)
-              </label>
-              <div className="flex items-center gap-2 rounded border border-neutral-700 bg-[#0f172a] px-3 py-2.5 focus-within:border-amber-600/60">
-                <Calendar className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
-                <input
-                  type="datetime-local"
-                  value={form.scheduledAt}
-                  onChange={e => update('scheduledAt', e.target.value)}
-                  className="w-full bg-transparent font-mono text-[11px] text-slate-200 outline-none"
-                />
-              </div>
-            </div>
+          {/* Departure time */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Departure Date & Time
+            </label>
+            <input
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={(e) => setScheduledAt(e.target.value)}
+              min={new Date().toISOString().slice(0, 16)}
+              className="w-full rounded-lg border border-slate-700 bg-[#131926] px-3 py-2 text-sm text-slate-200 focus:border-amber-500 focus:outline-none"
+            />
           </div>
 
-          {/* ── Search CTA ───────────────────────────────────────────────── */}
-          <button
-            type="button"
-            onClick={handleSearch}
-            disabled={isPending}
-            className="mt-1 w-full rounded border border-amber-600 bg-amber-600/10 py-3 font-mono text-xs font-bold uppercase tracking-widest text-amber-400 transition-all duration-300 hover:bg-amber-600/20 disabled:opacity-40"
-          >
-            {isPending ? 'Estimating Fare...' : 'Search & Estimate Fare'}
-          </button>
-
-          {/* ── Validation Error ─────────────────────────────────────────── */}
-          {fareState.error && (
-            <p className="text-center font-mono text-[11px] text-red-400">
-              {fareState.error}
+          {/* Error / success */}
+          {formError && (
+            <p className="text-xs font-medium text-red-400 border border-red-900/40 bg-red-950/20 rounded-lg px-3 py-2">
+              {formError}
+            </p>
+          )}
+          {successMsg && (
+            <p className="text-xs font-medium text-emerald-400 border border-emerald-900/40 bg-emerald-950/20 rounded-lg px-3 py-2">
+              {successMsg}
             </p>
           )}
 
-        </div>
-      </div>
-
-      {/* ── Fare Summary Panel ────────────────────────────────────────────── */}
-      {fareState.summary && <FareSummary {...fareState.summary} />}
-
+          {/* Submit */}
+          <button
+            type="submit"
+            disabled={isPending}
+            className="w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-bold text-[#090D16] uppercase tracking-widest hover:bg-amber-400 active:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isPending
+              ? isPriority ? 'Dispatching Priority Request…' : 'Processing Booking…'
+              : isPriority ? 'Request Priority Dispatch' : 'Confirm Booking'}
+          </button>
+        </form>
+      )}
     </div>
   );
 }

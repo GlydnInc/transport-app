@@ -18,7 +18,7 @@ export interface FareSummaryProps {
   durationSec:      number;
   seatsBooked:      number;
   rideClass:        'BUS' | 'CAR';
-  category:         'SHARED' | 'CHARTER';
+  category:         'SHARE' | 'CHARTER';
 }
 
 function Row({
