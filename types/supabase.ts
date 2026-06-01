@@ -1,4 +1,4 @@
-// src/types/supabase.ts
+// types/supabase.ts
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type BookingStatus =
@@ -10,6 +10,15 @@ export type BookingStatus =
   | 'IN_TRANSIT'
   | 'DISPUTED';
 
+// All service categories — PRIORITY added
+export type ServiceCategory =
+  | 'SHARE'
+  | 'CHARTER'
+  | 'EXPRESS'
+  | 'EXECUTIVE'
+  | 'TRAVEL'
+  | 'PRIORITY';
+
 export interface Database {
   public: {
     Tables: {
@@ -19,7 +28,7 @@ export interface Database {
           base_fare:            number;
           cancel_reason:        string | null;
           cancelled_at:         string | null;
-          category:             'CHARTER' | 'SHARED';
+          category:             ServiceCategory;
           created_at:           string;
           destination_address:  string;
           destination_lat:      number;
@@ -42,10 +51,14 @@ export interface Database {
           surge_bps:            number;
           updated_at:           string;
           waypoints:            Json;
+          // PRIORITY-specific fields
+          negotiated_fare_kobo: number | null;
+          priority_reason:      string | null;
+          is_priority:          boolean;
         };
         Insert: Partial<Database['public']['Tables']['bookings']['Row']> & {
           base_fare:           number;
-          category:            'CHARTER' | 'SHARED';
+          category:            ServiceCategory;
           destination_address: string;
           destination_lat:     number;
           destination_lng:     number;
@@ -78,6 +91,10 @@ export interface Database {
           role:             'passenger' | 'driver' | 'admin';
           updated_at:       string;
           wallet_balance:   number;
+          // Surcharge deficit tracking
+          deficit_kobo:     number;
+          deficit_plan:     string | null;
+          deficit_due_at:   string | null;
         };
         Insert: Partial<Database['public']['Tables']['profiles']['Row']> & {
           id:    string;
@@ -255,6 +272,23 @@ export interface Database {
         };
         Insert: Partial<Database['public']['Tables']['escort_clips']['Row']>;
         Update: Partial<Database['public']['Tables']['escort_clips']['Row']>;
+        Relationships: [];
+      };
+      // Priority dispatch fleet availability tracker
+      priority_fleet: {
+        Row: {
+          id:              string;
+          vehicle_type:    'TOWING' | 'AMBULANCE' | 'TRANSIT_BUS' | 'MIDIBUS' | 'MINIBUS' | 'MICROBUS' | 'MPV' | 'SEDAN' | 'SUV';
+          driver_id:       string;
+          is_available:    boolean;
+          current_booking: string | null;
+          region_code:     string;
+          is_hev:          boolean; // must always be true — enforced at insert
+          created_at:      string;
+          updated_at:      string;
+        };
+        Insert: Partial<Database['public']['Tables']['priority_fleet']['Row']>;
+        Update: Partial<Database['public']['Tables']['priority_fleet']['Row']>;
         Relationships: [];
       };
     };

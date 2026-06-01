@@ -1,287 +1,348 @@
 // src/lib/bookingService.ts
-import { createClient } from '@/lib/supabase/client';
+import { createClient }          from '@/lib/supabase/server';
+import {
+  holdEscrow,
+  writeDeficitRecord,
+  writeNegotiatedFare,
+  recoverDeficitInstallment,
+  getWallet,
+}                                from '@/lib/transactionLogic';
+import type { Database }         from '@/types/supabase';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Service-level types ──────────────────────────────────────────────────────
 
-export type CheckInGateStatus = 'LOCKED' | 'OPEN' | 'CLOSED';
+export type BookingServiceTier = 'STANDARD' | 'PRIORITY';
 
-export interface ForfeitureSplit {
-  grossForfeitedKobo:        number;
-  appFeeKobo:                number;
-  appFeeVatKobo:             number;
-  maintenanceSinkingKobo:    number;
-  netSplitPoolKobo:          number;
-  platformRetainedShareKobo: number;
-  driverPayoutKobo:          number;
-}
-
-export interface CreateBookingPayload {
-  routeId:         string;
-  vehicleClass:    string;
-  serviceCategory: string;
-  passengerCount:  number;
-  scheduledAt:     string;
-  userId:          string;
-}
-
-export interface BookingRecord {
-  id:               string;
-  passenger_id:     string;
-  route_id:         string;
-  vehicle_class:    string;
-  service_category: string;
-  passenger_count:  number;
-  scheduled_at:     string;
-  fare_kobo:        number;
-  status:           string;
-  payment_status:   string;
-  created_at:       string;
+export interface CreateBookingParams {
+  passengerId:        string;
+  originAddress:      string;
+  originLat:          number;
+  originLng:          number;
+  destinationAddress: string;
+  destinationLat:     number;
+  destinationLng:     number;
+  distanceKm:         number;
+  durationSec:        number;
+  grossEscrowKobo:    number;  // computed by pricingEngine — always pass standard fare
+  baseFare:           number;
+  isPeak:             boolean;
+  surgeBps:           number;
+  category:           'CHARTER' | 'SHARED';
+  scheduledAt?:       string;
+  waypoints?:         unknown;
+  // PRIORITY-specific
+  serviceTier?:       BookingServiceTier;
+  negotiatedFareKobo?: number;
 }
 
 export interface BookingServiceResult {
   success:   boolean;
   bookingId?: string;
-  booking?:  BookingRecord;
-  fareKobo?: number;
   error?:    string;
+  deficitKobo?: number;  // set when booking extended on credit
 }
 
-// ─── Booking Window Gate ──────────────────────────────────────────────────────
+// PRIORITY service requires minimum 48-hour advance booking
+export const PRIORITY_MIN_ADVANCE_MS = 48 * 60 * 60 * 1000;
 
-export function validateBookingWindow(requestedDate: Date): void {
-  const lagosTimeStr = requestedDate.toLocaleString('en-US', { timeZone: 'Africa/Lagos' });
-  const lagosDate    = new Date(lagosTimeStr);
-  const hour         = lagosDate.getHours();
+// Deficit installment rate: 25% of next booking fare recovered per booking
+export const DEFICIT_RECOVERY_RATE = 0.25;
 
-  if (hour < 5 || hour >= 24) {
-    throw new Error('BOOKING_GATE_CLOSED: Transactions can only execute between 05:00 and 23:59 Lagos Time.');
-  }
+// Maximum credit extension allowed for PRIORITY bookings (kobo)
+export const MAX_PRIORITY_CREDIT_KOBO = 500_000_00; // ₦500,000
 
-  const nowLagosStr = new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' });
-  const nowLagos    = new Date(nowLagosStr);
-  const diffDays    = Math.ceil((lagosDate.getTime() - nowLagos.getTime()) / 86_400_000);
+// ─── Create a STANDARD booking ───────────────────────────────────────────────
 
-  if (diffDays > 365) {
-    throw new Error('CALENDAR_BOUNDARY_VIOLATION: Reservations cannot exceed the 365-day advanced booking gate.');
-  }
-}
-
-export function evaluateCheckInGate(departureTime: Date, currentTime: Date = new Date()): CheckInGateStatus {
-  const diffHours = (departureTime.getTime() - currentTime.getTime()) / 3_600_000;
-  if (diffHours > 24) return 'LOCKED';
-  if (diffHours < 2)  return 'CLOSED';
-  return 'OPEN';
-}
-
-// ─── Forfeiture Distribution (integer arithmetic — no BigInt) ─────────────────
-
-export function computeForfeitureDistribution(grossEscrowKobo: number): ForfeitureSplit {
-  // 15% platform fee
-  const appFeeKobo                = Math.floor((grossEscrowKobo * 15) / 100);
-  // 7.5% VAT on platform fee
-  const appFeeVatKobo             = Math.floor((appFeeKobo * 75) / 1000);
-  // 3% fleet maintenance sinking fund
-  const maintenanceSinkingKobo    = Math.floor((grossEscrowKobo * 3) / 100);
-  const netSplitPoolKobo          = grossEscrowKobo - appFeeKobo - maintenanceSinkingKobo;
-  const platformRetainedShareKobo = Math.floor(netSplitPoolKobo / 2);
-  // fractional remainder goes to driver
-  const driverPayoutKobo          = netSplitPoolKobo - platformRetainedShareKobo;
-
-  return {
-    grossForfeitedKobo: grossEscrowKobo,
-    appFeeKobo,
-    appFeeVatKobo,
-    maintenanceSinkingKobo,
-    netSplitPoolKobo,
-    platformRetainedShareKobo,
-    driverPayoutKobo,
-  };
-}
-
-// ─── Core Service Functions ───────────────────────────────────────────────────
-
-export async function createBookingService(
-  payload: CreateBookingPayload
+export async function createStandardBooking(
+  params: CreateBookingParams,
 ): Promise<BookingServiceResult> {
-  const supabase = createClient();
+  const supabase = await createClient();
 
-  // Validate booking window before any DB write
-  validateBookingWindow(new Date(payload.scheduledAt));
+  // Check for outstanding deficit — recover installment first
+  const walletRes = await getWallet(params.passengerId);
+  if (!walletRes.success || !walletRes.wallet)
+    return { success: false, error: 'Could not resolve wallet.' };
 
-  // Derive fare: pricing engine stub — replace with real RPC when live
-  const fareKobo = 0; // p_fare_kobo resolved server-side via pricing RPC
+  const { wallet } = walletRes;
 
-  const { data, error } = await supabase
+  // If deficit exists, recover 25% of this fare before escrow
+  let effectiveFareKobo = params.grossEscrowKobo;
+  if ((wallet.deficitKobo ?? 0) > 0) {
+    const installment = Math.floor(params.grossEscrowKobo * DEFICIT_RECOVERY_RATE);
+    const totalRequired = effectiveFareKobo + installment;
+
+    if (wallet.balanceKobo < totalRequired)
+      return { success: false, error: 'Insufficient balance. Wallet must cover fare + deficit installment.' };
+
+    // Insert booking row first to get bookingId for ledger
+    const bookingInsert = await insertBookingRow(supabase, params, 'STANDARD');
+    if (!bookingInsert.id) return { success: false, error: 'Booking insert failed.' };
+
+    // Recover deficit installment
+    await recoverDeficitInstallment(params.passengerId, bookingInsert.id, installment);
+
+    // Hold escrow for fare
+    const escrow = await holdEscrow(params.passengerId, bookingInsert.id, effectiveFareKobo);
+    if (!escrow.success) return { success: false, error: escrow.error };
+
+    return { success: true, bookingId: bookingInsert.id };
+  }
+
+  // No deficit — standard escrow flow
+  if (wallet.balanceKobo < effectiveFareKobo)
+    return { success: false, error: 'Insufficient wallet balance.' };
+
+  const bookingInsert = await insertBookingRow(supabase, params, 'STANDARD');
+  if (!bookingInsert.id) return { success: false, error: 'Booking insert failed.' };
+
+  const escrow = await holdEscrow(params.passengerId, bookingInsert.id, effectiveFareKobo);
+  if (!escrow.success) return { success: false, error: escrow.error };
+
+  return { success: true, bookingId: bookingInsert.id };
+}
+
+// ─── Create a PRIORITY booking ───────────────────────────────────────────────
+// PRIORITY = advance booking, custom-negotiated fare, possible credit extension.
+
+export async function createPriorityBooking(
+  params: CreateBookingParams & { scheduledAt: string; negotiatedFareKobo: number },
+): Promise<BookingServiceResult> {
+  const supabase = await createClient();
+
+  // Enforce minimum advance window
+  const departureMs = new Date(params.scheduledAt).getTime();
+  if (departureMs - Date.now() < PRIORITY_MIN_ADVANCE_MS)
+    return { success: false, error: 'PRIORITY bookings require at least 48 hours advance notice.' };
+
+  const walletRes = await getWallet(params.passengerId);
+  if (!walletRes.success || !walletRes.wallet)
+    return { success: false, error: 'Could not resolve wallet.' };
+
+  const { wallet } = walletRes;
+
+  const fareKobo    = params.negotiatedFareKobo;
+  const standardKobo = params.grossEscrowKobo;
+
+  // Check for existing deficit
+  const existingDeficit = wallet.deficitKobo ?? 0;
+  let   deficitIncurred = 0;
+
+  // Deficit recovery: if prior deficit, recover 25% of this fare first
+  let preRecoveryDeduction = 0;
+  if (existingDeficit > 0) {
+    preRecoveryDeduction = Math.floor(fareKobo * DEFICIT_RECOVERY_RATE);
+  }
+
+  const totalNeeded = fareKobo + preRecoveryDeduction;
+  const shortfall   = totalNeeded - wallet.balanceKobo;
+
+  if (shortfall > 0) {
+    // Allow credit extension up to MAX_PRIORITY_CREDIT_KOBO
+    if (shortfall > MAX_PRIORITY_CREDIT_KOBO)
+      return { success: false, error: 'Shortfall exceeds maximum PRIORITY credit limit.' };
+
+    // Insert booking row
+    const bookingInsert = await insertBookingRow(supabase, {
+      ...params,
+      grossEscrowKobo: fareKobo,
+    }, 'PRIORITY');
+    if (!bookingInsert.id) return { success: false, error: 'Booking insert failed.' };
+
+    // Record negotiated fare in ledger
+    await writeNegotiatedFare(params.passengerId, bookingInsert.id, fareKobo, standardKobo);
+
+    // Record deficit
+    await writeDeficitRecord(params.passengerId, bookingInsert.id, shortfall, fareKobo);
+    deficitIncurred = shortfall;
+
+    // Recover prior deficit installment if applicable
+    if (preRecoveryDeduction > 0) {
+      await recoverDeficitInstallment(params.passengerId, bookingInsert.id, preRecoveryDeduction);
+    }
+
+    // Escrow whatever balance is available (partial cover)
+    const availableForEscrow = Math.max(0, wallet.balanceKobo - preRecoveryDeduction);
+    if (availableForEscrow > 0) {
+      await holdEscrow(params.passengerId, bookingInsert.id, availableForEscrow);
+    }
+
+    // Tag booking as PRIORITY with negotiated fare metadata
+    await tagBookingAsPriority(supabase, bookingInsert.id, fareKobo, deficitIncurred);
+
+    return { success: true, bookingId: bookingInsert.id, deficitKobo: deficitIncurred };
+  }
+
+  // Sufficient balance — no credit extension needed
+  const bookingInsert = await insertBookingRow(supabase, {
+    ...params,
+    grossEscrowKobo: fareKobo,
+  }, 'PRIORITY');
+  if (!bookingInsert.id) return { success: false, error: 'Booking insert failed.' };
+
+  await writeNegotiatedFare(params.passengerId, bookingInsert.id, fareKobo, standardKobo);
+
+  if (preRecoveryDeduction > 0) {
+    await recoverDeficitInstallment(params.passengerId, bookingInsert.id, preRecoveryDeduction);
+  }
+
+  const escrow = await holdEscrow(params.passengerId, bookingInsert.id, fareKobo);
+  if (!escrow.success) return { success: false, error: escrow.error };
+
+  await tagBookingAsPriority(supabase, bookingInsert.id, fareKobo, 0);
+
+  return { success: true, bookingId: bookingInsert.id };
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+async function insertBookingRow(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  params: CreateBookingParams,
+  tier: BookingServiceTier,
+): Promise<{ id: string | null }> {
+  const { data, error } = await (supabase as any)
     .from('bookings')
     .insert({
-      passenger_id:     payload.userId,
-      route_id:         payload.routeId,
-      vehicle_class:    payload.vehicleClass,
-      service_category: payload.serviceCategory,
-      passenger_count:  payload.passengerCount,
-      scheduled_at:     payload.scheduledAt,
-      fare_kobo:        fareKobo,
-      status:           'PENDING',
-      payment_status:   'PENDING',
-    } as any)
-    .select()
+      passenger_id:        params.passengerId,
+      origin_address:      params.originAddress,
+      origin_lat:          params.originLat,
+      origin_lng:          params.originLng,
+      destination_address: params.destinationAddress,
+      destination_lat:     params.destinationLat,
+      destination_lng:     params.destinationLng,
+      distance_km:         params.distanceKm,
+      duration_sec:        params.durationSec,
+      gross_escrow_kobo:   params.grossEscrowKobo,
+      base_fare:           params.baseFare,
+      is_peak:             params.isPeak,
+      surge_bps:           params.surgeBps,
+      category:            params.category,
+      scheduled_at:        params.scheduledAt ?? null,
+      waypoints:           params.waypoints ?? [],
+      status:              'PENDING',
+      payment_status:      'PENDING',
+      service_tier:        tier,
+      dispatch_mode:       'AUTO',
+    })
+    .select('id')
     .single();
 
-  if (error || !data) {
-    return { success: false, error: error?.message ?? 'Booking insert failed.' };
-  }
-
-  return {
-    success:  true,
-    bookingId: (data as BookingRecord).id,
-    booking:  data as BookingRecord,
-    fareKobo: (data as BookingRecord).fare_kobo,
-  };
+  if (error || !data) return { id: null };
+  return { id: (data as { id: string }).id };
 }
 
-export async function cancelBookingService(
+async function tagBookingAsPriority(
+  supabase: Awaited<ReturnType<typeof createClient>>,
   bookingId: string,
-  userId:    string
-): Promise<BookingServiceResult> {
-  const supabase = createClient();
-
-  const { data: existing, error: fetchError } = await supabase
+  negotiatedFareKobo: number,
+  deficitKobo: number,
+): Promise<void> {
+  await (supabase as any)
     .from('bookings')
-    .select('*')
+    .update({
+      service_tier:         'PRIORITY',
+      negotiated_fare_kobo: negotiatedFareKobo,
+      deficit_kobo:         deficitKobo,
+      updated_at:           new Date().toISOString(),
+    })
+    .eq('id', bookingId);
+}
+
+// ─── Cancel booking + refund escrow ──────────────────────────────────────────
+
+export async function cancelBooking(
+  bookingId: string,
+  passengerId: string,
+  reason?: string,
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+
+  const { data, error } = await (supabase as any)
+    .from('bookings')
+    .select('gross_escrow_kobo, status, payment_status, passenger_id')
     .eq('id', bookingId)
-    .eq('passenger_id', userId)
     .single();
 
-  if (fetchError || !existing) {
-    return { success: false, error: 'Booking not found or access denied.' };
-  }
+  if (error || !data) return { success: false, error: 'Booking not found.' };
 
-  const record = existing as BookingRecord;
+  const row = data as Record<string, unknown>;
+  if (row.passenger_id !== passengerId) return { success: false, error: 'Not authorised.' };
 
-  if (['CANCELLED', 'COMPLETED'].includes(record.status)) {
-    return { success: false, error: `Cannot cancel a booking with status: ${record.status}` };
-  }
+  if (['CANCELLED', 'COMPLETED', 'IN_TRANSIT'].includes(row.status as string))
+    return { success: false, error: `Cannot cancel a booking in ${row.status} status.` };
 
-  const { error: cancelError } = await supabase
+  await (supabase as any)
     .from('bookings')
-    .update({ status: 'CANCELLED', updated_at: new Date().toISOString() } as any)
+    .update({
+      status:        'CANCELLED',
+      cancel_reason: reason ?? null,
+      cancelled_at:  new Date().toISOString(),
+      updated_at:    new Date().toISOString(),
+    })
     .eq('id', bookingId);
 
-  if (cancelError) {
-    return { success: false, error: cancelError.message };
+  // Only refund if escrow was held
+  if (row.payment_status === 'PROCESSING' && (row.gross_escrow_kobo as number) > 0) {
+    const { refundEscrow } = await import('@/lib/transactionLogic');
+    await refundEscrow(passengerId, bookingId, row.gross_escrow_kobo as number);
   }
 
-  return { success: true, bookingId };
+  return { success: true };
 }
 
-// ─── RPC Invocations ──────────────────────────────────────────────────────────
+// ─── Get bookings list for a passenger ───────────────────────────────────────
 
-export async function invokeClaimSeatAndDispatch(supabaseClient: ReturnType<typeof createClient>, payload: {
-  bookingId:     string;
-  riderId:       string;
-  scheduleId:    string;
-  seatPosition:  string;
-  badgeTier:     string;
-  discountBps:   number;
-  manualFeeKobo: number;
-}): Promise<void> {
-  const { error } = await (supabaseClient as any).rpc('claim_seat_and_dispatch', {
-    p_booking_id:      payload.bookingId,
-    p_rider_id:        payload.riderId,
-    p_schedule_id:     payload.scheduleId,
-    p_seat_position:   payload.seatPosition,
-    p_badge_tier:      payload.badgeTier,
-    p_discount_bps:    payload.discountBps,
-    p_manual_fee_kobo: payload.manualFeeKobo,
-  });
-  if (error) throw new Error(`ATOMIC_DISPATCH_FAILURE: ${error.message}`);
+export interface BookingListItem {
+  id:                  string;
+  status:              string;
+  category:            string;
+  serviceTier:         BookingServiceTier;
+  originAddress:       string;
+  destinationAddress:  string;
+  grossEscrowKobo:     number;
+  negotiatedFareKobo:  number | null;
+  deficitKobo:         number | null;
+  scheduledAt:         string | null;
+  createdAt:           string;
+  isPeak:              boolean;
 }
 
-export async function processForfeitureExecution(supabaseClient: ReturnType<typeof createClient>, payload: {
-  bookingId:       string;
-  riderId:         string;
-  grossEscrowKobo: number;
-}): Promise<void> {
-  const split = computeForfeitureDistribution(payload.grossEscrowKobo);
+export async function getPassengerBookings(
+  passengerId: string,
+  limit = 20,
+  offset = 0,
+): Promise<{ success: boolean; bookings?: BookingListItem[]; error?: string }> {
+  if (!passengerId?.trim()) return { success: false, error: 'passengerId is required.' };
 
-  const { error } = await (supabaseClient as any).rpc('cancel_booking_with_penalty', {
-    p_booking_id:                  payload.bookingId,
-    p_rider_id:                    payload.riderId,
-    p_penalty_kobo:                split.grossForfeitedKobo,
-    p_refund_kobo:                 0,
-    p_forfeiture_app_fee_kobo:     split.appFeeKobo,
-    p_forfeiture_maintenance_kobo: split.maintenanceSinkingKobo,
-    p_forfeiture_driver_kobo:      split.driverPayoutKobo,
-    p_forfeiture_platform_kobo:    split.platformRetainedShareKobo,
-    p_reason:                      'PASSENGER_BOARDING_ABANDONMENT_FORFEITURE',
-  });
-  if (error) throw new Error(`LEDGER_FORFEITURE_MIGRATION_ERROR: ${error.message}`);
-}
-
-// ─── BookingRepository ────────────────────────────────────────────────────────
-
-export class BookingRepository {
-  private supabase = createClient();
-
-  async getWallet(userId: string): Promise<{ balancePence: number; balanceKobo: number }> {
-    const { data, error } = await (this.supabase as any)
-      .from('wallets')
-      .select('balance_kobo')
-      .eq('user_id', userId)
-      .single();
-    if (error || !data) throw new Error('Wallet not found.');
-    const balanceKobo = (data.balance_kobo as number) ?? 0;
-    return { balanceKobo, balancePence: balanceKobo };
-  }
-
-  async creditWallet(userId: string, amountKobo: number): Promise<void> {
-    const current = await this.getWallet(userId);
-    const { error } = await (this.supabase as any)
-      .from('wallets')
-      .update({ balance_kobo: current.balanceKobo + amountKobo, updated_at: new Date().toISOString() })
-      .eq('user_id', userId);
-    if (error) throw new Error('Wallet credit failed.');
-  }
-}
-
-// ─── Typed service functions ──────────────────────────────────────────────────
-
-export async function updatePaymentStatus(
-  bookingId: string,
-  status:    string,
-  reference?: string,
-): Promise<BookingServiceResult> {
-  const supabase = createClient();
-  const update: Record<string, string> = { payment_status: status, updated_at: new Date().toISOString() };
-  if (reference) update.payment_reference = reference;
-
-  const { error } = await supabase
+  const supabase = await createClient();
+  const { data, error } = await (supabase as any)
     .from('bookings')
-    .update(update as any)
-    .eq('id', bookingId);
-
-  return error ? { success: false, error: error.message } : { success: true };
-}
-
-export async function listUserBookings(riderId: string) {
-  const supabase = createClient();
-  const { data } = await supabase
-    .from('bookings')
-    .select('*')
-    .eq('passenger_id', riderId)
-    .order('created_at', { ascending: false })
-    .limit(20);
-  return data ?? [];
-}
-
-export async function adminListBookings(limit = 20, offset = 0, status?: string) {
-  const supabase = createClient();
-  let query = supabase
-    .from('bookings')
-    .select('*')
+    .select(`
+      id, status, category, service_tier,
+      origin_address, destination_address,
+      gross_escrow_kobo, negotiated_fare_kobo, deficit_kobo,
+      scheduled_at, created_at, is_peak
+    `)
+    .eq('passenger_id', passengerId)
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
-  if (status) query = query.eq('status', status as any);
-  const { data } = await query;
-  return { success: true, data: data ?? [] };
+
+  if (error) return { success: false, error: 'Failed to fetch bookings.' };
+
+  const bookings: BookingListItem[] = (data ?? []).map((row: Record<string, unknown>) => ({
+    id:                 row.id                  as string,
+    status:             row.status              as string,
+    category:           row.category            as string,
+    serviceTier:        (row.service_tier as BookingServiceTier) ?? 'STANDARD',
+    originAddress:      row.origin_address      as string,
+    destinationAddress: row.destination_address as string,
+    grossEscrowKobo:    row.gross_escrow_kobo   as number,
+    negotiatedFareKobo: row.negotiated_fare_kobo as number | null,
+    deficitKobo:        row.deficit_kobo        as number | null,
+    scheduledAt:        row.scheduled_at        as string | null,
+    createdAt:          row.created_at          as string,
+    isPeak:             row.is_peak             as boolean,
+  }));
+
+  return { success: true, bookings };
 }

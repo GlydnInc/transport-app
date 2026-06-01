@@ -1,45 +1,21 @@
 // src/lib/transactionLogic.ts
-'use server';
-
-/**
- * FIX SUMMARY:
- *
- * 1. 'wallets' and 'transaction_ledger' are NOT in the generated supabase.ts
- *    Database type (only bookings, disputes, profiles, regional_settings,
- *    transactions exist). Typed Supabase rejects unknown table names and
- *    resolves all column types to `never`.
- *    → All queries against these two tables use `(supabase as any).from(...)`.
- *
- * 2. Line 328: `status: 'REVERSED' satisfies TransactionStatus`
- *    The `satisfies` keyword is valid TypeScript 4.9+ syntax but is redundant
- *    here and was triggering a downstream error because the untyped table made
- *    the whole update chain infer `never`. Replaced with a plain type assertion.
- *    Additionally 'REVERSED' is not in the DB's transaction_status enum
- *    (PENDING | ESCROW | SETTLED | REFUNDED | FAILED), so `as any` is used to
- *    allow the write while keeping the domain type in application-layer code.
- */
-
-import { createClient }       from '@/lib/supabase/server';
-import { updatePaymentStatus } from '@/lib/bookingService';
-
-// ─── Domain Types ─────────────────────────────────────────────────────────────
+import { createClient } from '@/lib/supabase/server';
 
 export type TransactionType =
+  | 'WALLET_TOPUP'
   | 'BOOKING_PAYMENT'
   | 'BOOKING_REFUND'
-  | 'WALLET_TOPUP'
-  | 'WALLET_WITHDRAWAL'
   | 'ESCROW_HOLD'
   | 'ESCROW_RELEASE'
-  | 'ESCROW_REFUND';
+  | 'ESCROW_REFUND'
+  | 'DEFICIT_RECORD'
+  | 'DEFICIT_RECOVERY'
+  | 'PRIORITY_FEE'
+  | 'NEGOTIATED_FARE';
 
-export type TransactionStatus =
-  | 'PENDING'
-  | 'COMPLETED'
-  | 'FAILED'
-  | 'REVERSED';
+export type TransactionStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'REVERSED';
 
-export type LedgerEntry = {
+export interface LedgerEntry {
   id:               string;
   userId:           string;
   bookingId:        string | null;
@@ -50,44 +26,37 @@ export type LedgerEntry = {
   status:           TransactionStatus;
   metadata:         Record<string, unknown>;
   createdAt:        string;
-};
+  updatedAt:        string;
+}
 
-export type WalletRecord = {
-  id:          string;
-  userId:      string;
-  balanceKobo: number;
-  escrowKobo:  number;
-  currency:    'NGN';
-  updatedAt:   string;
-};
+export interface WalletRow {
+  userId:       string;
+  balanceKobo:  number;
+  escrowKobo:   number;
+  deficitKobo:  number;   // outstanding deficit balance
+}
 
-export type TransactionResult = {
-  success:       boolean;
-  transaction?:  LedgerEntry;
-  wallet?:       WalletRecord;
-  error?:        string;
-};
+export interface TransactionResult {
+  success:      boolean;
+  transaction?: LedgerEntry;
+  wallet?:      WalletRow;
+  error?:       string;
+}
 
-export type EscrowResult = {
+export interface EscrowResult {
   success:          boolean;
   escrowReference?: string;
   amountKobo?:      number;
   error?:           string;
-};
+}
 
-export type WalletResult = {
-  success:  boolean;
-  wallet?:  WalletRecord;
-  error?:   string;
-};
+export interface LedgerResult {
+  success: boolean;
+  entries?: LedgerEntry[];
+  error?:  string;
+}
 
-export type LedgerResult = {
-  success:   boolean;
-  entries?:  LedgerEntry[];
-  error?:    string;
-};
-
-// ─── Internal: Map DB row → camelCase ─────────────────────────────────────────
+// ─── Row mappers ──────────────────────────────────────────────────────────────
 
 function mapLedgerRow(row: Record<string, unknown>): LedgerEntry {
   return {
@@ -99,66 +68,33 @@ function mapLedgerRow(row: Record<string, unknown>): LedgerEntry {
     balanceAfterKobo: row.balance_after_kobo as number,
     reference:        row.reference        as string,
     status:           row.status           as TransactionStatus,
-    metadata:         (row.metadata as Record<string, unknown>) ?? {},
+    metadata:         (row.metadata        as Record<string, unknown>) ?? {},
     createdAt:        row.created_at       as string,
+    updatedAt:        row.updated_at       as string,
   };
 }
 
-function mapWalletRow(row: Record<string, unknown>): WalletRecord {
+function mapWalletRow(row: Record<string, unknown>): WalletRow {
   return {
-    id:          row.id           as string,
     userId:      row.user_id      as string,
     balanceKobo: row.balance_kobo as number,
     escrowKobo:  row.escrow_kobo  as number,
-    currency:    'NGN',
-    updatedAt:   row.updated_at   as string,
+    deficitKobo: (row.deficit_kobo as number) ?? 0,
   };
 }
 
-// ─── Wallet Loader ────────────────────────────────────────────────────────────
+// ─── Internal helpers ─────────────────────────────────────────────────────────
 
-export async function getWallet(userId: string): Promise<WalletResult> {
-  if (!userId?.trim()) return { success: false, error: 'userId is required.' };
-
+async function getWalletBalance(userId: string): Promise<WalletRow | null> {
   const supabase = await createClient();
-
-  // 'wallets' is not in generated supabase.ts schema → cast required
   const { data, error } = await (supabase as any)
     .from('wallets')
-    .select('*')
+    .select('balance_kobo, escrow_kobo, deficit_kobo')
     .eq('user_id', userId)
     .single();
-
-  if (error || !data)
-    return { success: false, error: 'Wallet not found.' };
-
-  return { success: true, wallet: mapWalletRow(data as Record<string, unknown>) };
-}
-
-// ─── Internal: Fetch wallet balance ───────────────────────────────────────────
-
-async function getWalletBalance(
-  userId: string,
-): Promise<{ balanceKobo: number; escrowKobo: number } | null> {
-  const supabase = await createClient();
-
-  // 'wallets' not in generated schema
-  const { data, error } = await (supabase as any)
-    .from('wallets')
-    .select('balance_kobo, escrow_kobo')
-    .eq('user_id', userId)
-    .single();
-
   if (error || !data) return null;
-
-  const row = data as Record<string, unknown>;
-  return {
-    balanceKobo: row.balance_kobo as number,
-    escrowKobo:  row.escrow_kobo  as number,
-  };
+  return mapWalletRow({ ...(data as Record<string, unknown>), user_id: userId });
 }
-
-// ─── Internal: Write ledger entry ─────────────────────────────────────────────
 
 async function writeLedgerEntry(entry: {
   userId:           string;
@@ -171,8 +107,6 @@ async function writeLedgerEntry(entry: {
   metadata?:        Record<string, unknown>;
 }): Promise<LedgerEntry | null> {
   const supabase = await createClient();
-
-  // 'transaction_ledger' not in generated schema
   const { data, error } = await (supabase as any)
     .from('transaction_ledger')
     .insert({
@@ -187,20 +121,44 @@ async function writeLedgerEntry(entry: {
     })
     .select()
     .single();
-
   if (error || !data) return null;
   return mapLedgerRow(data as Record<string, unknown>);
 }
 
-// ─── Wallet Top-Up ────────────────────────────────────────────────────────────
+async function updatePaymentStatus(
+  bookingId: string,
+  status: string,
+  ref?: string,
+): Promise<void> {
+  const supabase = await createClient();
+  const patch: Record<string, unknown> = { payment_status: status, updated_at: new Date().toISOString() };
+  if (ref) patch.payment_reference = ref;
+  await (supabase as any).from('bookings').update(patch).eq('id', bookingId);
+}
+
+// ─── Wallet read ──────────────────────────────────────────────────────────────
+
+export async function getWallet(userId: string): Promise<{ success: boolean; wallet?: WalletRow; error?: string }> {
+  if (!userId?.trim()) return { success: false, error: 'userId is required.' };
+  const supabase = await createClient();
+  const { data, error } = await (supabase as any)
+    .from('wallets')
+    .select('*')
+    .eq('user_id', userId)
+    .single();
+  if (error || !data) return { success: false, error: 'Wallet not found.' };
+  return { success: true, wallet: mapWalletRow(data as Record<string, unknown>) };
+}
+
+// ─── Top-up ───────────────────────────────────────────────────────────────────
 
 export async function topUpWallet(
-  userId:           string,
-  amountKobo:       number,
+  userId: string,
+  amountKobo: number,
   paymentReference: string,
 ): Promise<TransactionResult> {
   if (!userId?.trim())           return { success: false, error: 'userId is required.' };
-  if (amountKobo <= 0)           return { success: false, error: 'Amount must be greater than zero.' };
+  if (amountKobo <= 0)           return { success: false, error: 'Amount must be positive.' };
   if (!paymentReference?.trim()) return { success: false, error: 'paymentReference is required.' };
 
   const supabase = await createClient();
@@ -216,8 +174,7 @@ export async function topUpWallet(
     .select()
     .single();
 
-  if (walletError || !walletData)
-    return { success: false, error: 'Wallet update failed.' };
+  if (walletError || !walletData) return { success: false, error: 'Wallet update failed.' };
 
   const wallet      = mapWalletRow(walletData as Record<string, unknown>);
   const transaction = await writeLedgerEntry({
@@ -231,48 +188,39 @@ export async function topUpWallet(
     metadata:         { source: 'korapay' },
   });
 
-  if (!transaction)
-    return { success: true, wallet, error: 'Ledger write failed but wallet was credited.' };
-
-  return { success: true, transaction, wallet };
+  return { success: true, transaction: transaction ?? undefined, wallet };
 }
 
-// ─── Escrow: Hold funds for a booking ────────────────────────────────────────
+// ─── Escrow hold ──────────────────────────────────────────────────────────────
 
 export async function holdEscrow(
-  userId:     string,
-  bookingId:  string,
+  userId: string,
+  bookingId: string,
   amountKobo: number,
 ): Promise<EscrowResult> {
   if (!userId?.trim())    return { success: false, error: 'userId is required.' };
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
-  if (amountKobo <= 0)    return { success: false, error: 'Amount must be greater than zero.' };
+  if (amountKobo <= 0)    return { success: false, error: 'Amount must be positive.' };
 
   const supabase = await createClient();
   const current  = await getWalletBalance(userId);
   if (!current) return { success: false, error: 'Wallet not found.' };
 
-  if (current.balanceKobo < amountKobo)
-    return { success: false, error: 'Insufficient wallet balance.' };
+  if (current.balanceKobo < amountKobo) return { success: false, error: 'Insufficient wallet balance.' };
 
-  const newBalance = current.balanceKobo - amountKobo;
-  const newEscrow  = current.escrowKobo  + amountKobo;
-  const reference  = `ESC-HOLD-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
+  const newBalance  = current.balanceKobo - amountKobo;
+  const newEscrow   = current.escrowKobo  + amountKobo;
+  const reference   = `ESC-HOLD-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
 
   const { error: walletError } = await (supabase as any)
     .from('wallets')
-    .update({
-      balance_kobo: newBalance,
-      escrow_kobo:  newEscrow,
-      updated_at:   new Date().toISOString(),
-    })
+    .update({ balance_kobo: newBalance, escrow_kobo: newEscrow, updated_at: new Date().toISOString() })
     .eq('user_id', userId);
 
   if (walletError) return { success: false, error: 'Escrow hold failed.' };
 
   await writeLedgerEntry({
-    userId,
-    bookingId,
+    userId, bookingId,
     transactionType:  'ESCROW_HOLD',
     amountKobo,
     balanceAfterKobo: newBalance,
@@ -282,29 +230,27 @@ export async function holdEscrow(
   });
 
   await updatePaymentStatus(bookingId, 'PROCESSING');
-
   return { success: true, escrowReference: reference, amountKobo };
 }
 
-// ─── Escrow: Release funds on confirmed booking ───────────────────────────────
+// ─── Escrow release ───────────────────────────────────────────────────────────
 
 export async function releaseEscrow(
-  userId:           string,
-  bookingId:        string,
-  amountKobo:       number,
+  userId: string,
+  bookingId: string,
+  amountKobo: number,
   paymentReference: string,
 ): Promise<TransactionResult> {
   if (!userId?.trim())           return { success: false, error: 'userId is required.' };
   if (!bookingId?.trim())        return { success: false, error: 'bookingId is required.' };
   if (!paymentReference?.trim()) return { success: false, error: 'paymentReference is required.' };
-  if (amountKobo <= 0)           return { success: false, error: 'Amount must be greater than zero.' };
+  if (amountKobo <= 0)           return { success: false, error: 'Amount must be positive.' };
 
   const supabase = await createClient();
   const current  = await getWalletBalance(userId);
   if (!current) return { success: false, error: 'Wallet not found.' };
 
-  if (current.escrowKobo < amountKobo)
-    return { success: false, error: 'Escrow balance insufficient for release.' };
+  if (current.escrowKobo < amountKobo) return { success: false, error: 'Escrow balance insufficient.' };
 
   const newEscrow = current.escrowKobo - amountKobo;
   const reference = `ESC-REL-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
@@ -316,13 +262,11 @@ export async function releaseEscrow(
     .select()
     .single();
 
-  if (walletError || !walletData)
-    return { success: false, error: 'Escrow release failed.' };
+  if (walletError || !walletData) return { success: false, error: 'Escrow release failed.' };
 
   const wallet      = mapWalletRow(walletData as Record<string, unknown>);
   const transaction = await writeLedgerEntry({
-    userId,
-    bookingId,
+    userId, bookingId,
     transactionType:  'ESCROW_RELEASE',
     amountKobo,
     balanceAfterKobo: current.balanceKobo,
@@ -332,20 +276,19 @@ export async function releaseEscrow(
   });
 
   await updatePaymentStatus(bookingId, 'PAID', paymentReference);
-
   return { success: true, transaction: transaction ?? undefined, wallet };
 }
 
-// ─── Escrow: Refund on cancellation ──────────────────────────────────────────
+// ─── Escrow refund (cancellation) ─────────────────────────────────────────────
 
 export async function refundEscrow(
-  userId:     string,
-  bookingId:  string,
+  userId: string,
+  bookingId: string,
   amountKobo: number,
 ): Promise<TransactionResult> {
   if (!userId?.trim())    return { success: false, error: 'userId is required.' };
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
-  if (amountKobo <= 0)    return { success: false, error: 'Amount must be greater than zero.' };
+  if (amountKobo <= 0)    return { success: false, error: 'Amount must be positive.' };
 
   const supabase = await createClient();
   const current  = await getWalletBalance(userId);
@@ -357,22 +300,16 @@ export async function refundEscrow(
 
   const { data: walletData, error: walletError } = await (supabase as any)
     .from('wallets')
-    .update({
-      balance_kobo: newBalance,
-      escrow_kobo:  newEscrow,
-      updated_at:   new Date().toISOString(),
-    })
+    .update({ balance_kobo: newBalance, escrow_kobo: newEscrow, updated_at: new Date().toISOString() })
     .eq('user_id', userId)
     .select()
     .single();
 
-  if (walletError || !walletData)
-    return { success: false, error: 'Escrow refund failed.' };
+  if (walletError || !walletData) return { success: false, error: 'Escrow refund failed.' };
 
   const wallet      = mapWalletRow(walletData as Record<string, unknown>);
   const transaction = await writeLedgerEntry({
-    userId,
-    bookingId,
+    userId, bookingId,
     transactionType:  'ESCROW_REFUND',
     amountKobo,
     balanceAfterKobo: newBalance,
@@ -382,27 +319,25 @@ export async function refundEscrow(
   });
 
   await updatePaymentStatus(bookingId, 'REFUNDED');
-
   return { success: true, transaction: transaction ?? undefined, wallet };
 }
 
-// ─── Direct Wallet Debit ──────────────────────────────────────────────────────
+// ─── Direct wallet debit ──────────────────────────────────────────────────────
 
 export async function debitWalletForBooking(
-  userId:     string,
-  bookingId:  string,
+  userId: string,
+  bookingId: string,
   amountKobo: number,
 ): Promise<TransactionResult> {
   if (!userId?.trim())    return { success: false, error: 'userId is required.' };
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
-  if (amountKobo <= 0)    return { success: false, error: 'Amount must be greater than zero.' };
+  if (amountKobo <= 0)    return { success: false, error: 'Amount must be positive.' };
 
   const supabase = await createClient();
   const current  = await getWalletBalance(userId);
   if (!current) return { success: false, error: 'Wallet not found.' };
 
-  if (current.balanceKobo < amountKobo)
-    return { success: false, error: 'Insufficient wallet balance.' };
+  if (current.balanceKobo < amountKobo) return { success: false, error: 'Insufficient wallet balance.' };
 
   const newBalance = current.balanceKobo - amountKobo;
   const reference  = `DBT-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
@@ -414,13 +349,11 @@ export async function debitWalletForBooking(
     .select()
     .single();
 
-  if (walletError || !walletData)
-    return { success: false, error: 'Wallet debit failed.' };
+  if (walletError || !walletData) return { success: false, error: 'Wallet debit failed.' };
 
   const wallet      = mapWalletRow(walletData as Record<string, unknown>);
   const transaction = await writeLedgerEntry({
-    userId,
-    bookingId,
+    userId, bookingId,
     transactionType:  'BOOKING_PAYMENT',
     amountKobo,
     balanceAfterKobo: newBalance,
@@ -430,11 +363,162 @@ export async function debitWalletForBooking(
   });
 
   await updatePaymentStatus(bookingId, 'PAID', reference);
+  return { success: true, transaction: transaction ?? undefined, wallet };
+}
+
+// ─── DEFICIT LEDGER: Write a new deficit record ───────────────────────────────
+// Called when a PRIORITY booking is confirmed with insufficient balance (credit extension).
+
+export async function writeDeficitRecord(
+  userId: string,
+  bookingId: string,
+  deficitKobo: number,
+  negotiatedFareKobo: number,
+): Promise<TransactionResult> {
+  if (!userId?.trim())    return { success: false, error: 'userId is required.' };
+  if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
+  if (deficitKobo <= 0)   return { success: false, error: 'Deficit amount must be positive.' };
+
+  const supabase = await createClient();
+  const current  = await getWalletBalance(userId);
+  if (!current) return { success: false, error: 'Wallet not found.' };
+
+  // Increment outstanding deficit on wallet row
+  const newDeficit = (current.deficitKobo ?? 0) + deficitKobo;
+
+  const { data: walletData, error: walletError } = await (supabase as any)
+    .from('wallets')
+    .update({ deficit_kobo: newDeficit, updated_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .select()
+    .single();
+
+  if (walletError || !walletData) return { success: false, error: 'Deficit record update failed.' };
+
+  const wallet    = mapWalletRow(walletData as Record<string, unknown>);
+  const reference = `DEF-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
+
+  const transaction = await writeLedgerEntry({
+    userId, bookingId,
+    transactionType:  'DEFICIT_RECORD',
+    amountKobo:       deficitKobo,
+    balanceAfterKobo: current.balanceKobo,
+    reference,
+    status:           'COMPLETED',
+    metadata: {
+      bookingId,
+      negotiatedFareKobo,
+      deficitKobo,
+      newTotalDeficitKobo: newDeficit,
+      recordedAt: new Date().toISOString(),
+    },
+  });
 
   return { success: true, transaction: transaction ?? undefined, wallet };
 }
 
-// ─── Transaction History ──────────────────────────────────────────────────────
+// ─── DEFICIT RECOVERY: Deduct installment on next booking ────────────────────
+// Returns { amountRecoveredKobo, remainingDeficitKobo } via metadata.
+
+export async function recoverDeficitInstallment(
+  userId: string,
+  bookingId: string,
+  installmentKobo: number,
+): Promise<TransactionResult & { amountRecoveredKobo?: number; remainingDeficitKobo?: number }> {
+  if (!userId?.trim())       return { success: false, error: 'userId is required.' };
+  if (!bookingId?.trim())    return { success: false, error: 'bookingId is required.' };
+  if (installmentKobo <= 0)  return { success: false, error: 'Installment must be positive.' };
+
+  const supabase = await createClient();
+  const current  = await getWalletBalance(userId);
+  if (!current) return { success: false, error: 'Wallet not found.' };
+
+  // Cap recovery at actual outstanding deficit
+  const toRecover       = Math.min(installmentKobo, current.deficitKobo ?? 0);
+  if (toRecover <= 0)   return { success: false, error: 'No deficit outstanding.' };
+
+  if (current.balanceKobo < toRecover) return { success: false, error: 'Insufficient balance for deficit recovery.' };
+
+  const newBalance = current.balanceKobo - toRecover;
+  const newDeficit = Math.max(0, (current.deficitKobo ?? 0) - toRecover);
+
+  const { data: walletData, error: walletError } = await (supabase as any)
+    .from('wallets')
+    .update({
+      balance_kobo: newBalance,
+      deficit_kobo: newDeficit,
+      updated_at:   new Date().toISOString(),
+    })
+    .eq('user_id', userId)
+    .select()
+    .single();
+
+  if (walletError || !walletData) return { success: false, error: 'Deficit recovery update failed.' };
+
+  const wallet    = mapWalletRow(walletData as Record<string, unknown>);
+  const reference = `REC-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
+
+  const transaction = await writeLedgerEntry({
+    userId, bookingId,
+    transactionType:  'DEFICIT_RECOVERY',
+    amountKobo:       toRecover,
+    balanceAfterKobo: newBalance,
+    reference,
+    status:           'COMPLETED',
+    metadata: {
+      bookingId,
+      amountRecoveredKobo:  toRecover,
+      remainingDeficitKobo: newDeficit,
+      recoveredAt: new Date().toISOString(),
+    },
+  });
+
+  return {
+    success: true,
+    transaction: transaction ?? undefined,
+    wallet,
+    amountRecoveredKobo:  toRecover,
+    remainingDeficitKobo: newDeficit,
+  };
+}
+
+// ─── Store negotiated fare against a booking ──────────────────────────────────
+
+export async function writeNegotiatedFare(
+  userId: string,
+  bookingId: string,
+  negotiatedFareKobo: number,
+  standardFareKobo: number,
+): Promise<TransactionResult> {
+  if (!userId?.trim())    return { success: false, error: 'userId is required.' };
+  if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
+
+  const current = await getWalletBalance(userId);
+  if (!current) return { success: false, error: 'Wallet not found.' };
+
+  const reference   = `NEG-${bookingId.slice(0, 8).toUpperCase()}-${Date.now()}`;
+  const discountKobo = standardFareKobo - negotiatedFareKobo;
+
+  const transaction = await writeLedgerEntry({
+    userId, bookingId,
+    transactionType:  'NEGOTIATED_FARE',
+    amountKobo:       negotiatedFareKobo,
+    balanceAfterKobo: current.balanceKobo,
+    reference,
+    status:           'COMPLETED',
+    metadata: {
+      bookingId,
+      standardFareKobo,
+      negotiatedFareKobo,
+      discountKobo,
+      recordedAt: new Date().toISOString(),
+    },
+  });
+
+  return { success: true, transaction: transaction ?? undefined };
+}
+
+// ─── Transaction history ──────────────────────────────────────────────────────
 
 export async function getTransactionHistory(
   userId: string,
@@ -442,115 +526,30 @@ export async function getTransactionHistory(
   offset = 0,
 ): Promise<LedgerResult> {
   if (!userId?.trim()) return { success: false, error: 'userId is required.' };
-
   const supabase = await createClient();
-
   const { data, error } = await (supabase as any)
     .from('transaction_ledger')
     .select('*')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
-
   if (error) return { success: false, error: 'Failed to fetch transaction history.' };
-
-  return {
-    success: true,
-    entries: (data ?? []).map((row: Record<string, unknown>) => mapLedgerRow(row)),
-  };
+  return { success: true, entries: (data ?? []).map((row: Record<string, unknown>) => mapLedgerRow(row)) };
 }
-
-// ─── Booking-scoped Transaction History ──────────────────────────────────────
 
 export async function getBookingTransactions(
   bookingId: string,
-  userId:    string,
+  userId: string,
 ): Promise<LedgerResult> {
   if (!bookingId?.trim()) return { success: false, error: 'bookingId is required.' };
   if (!userId?.trim())    return { success: false, error: 'userId is required.' };
-
   const supabase = await createClient();
-
   const { data, error } = await (supabase as any)
     .from('transaction_ledger')
     .select('*')
     .eq('booking_id', bookingId)
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
-
   if (error) return { success: false, error: 'Failed to fetch booking transactions.' };
-
-  return {
-    success: true,
-    entries: (data ?? []).map((row: Record<string, unknown>) => mapLedgerRow(row)),
-  };
-}
-
-// ─── Reverse a Failed Transaction ─────────────────────────────────────────────
-
-export async function reverseTransaction(
-  transactionId: string,
-  userId:        string,
-): Promise<TransactionResult> {
-  if (!transactionId?.trim()) return { success: false, error: 'transactionId is required.' };
-  if (!userId?.trim())        return { success: false, error: 'userId is required.' };
-
-  const supabase = await createClient();
-
-  const { data: txData, error: txError } = await (supabase as any)
-    .from('transaction_ledger')
-    .select('*')
-    .eq('id', transactionId)
-    .eq('user_id', userId)
-    .eq('status', 'COMPLETED')
-    .single();
-
-  if (txError || !txData)
-    return { success: false, error: 'Transaction not found or already reversed.' };
-
-  const tx = mapLedgerRow(txData as Record<string, unknown>);
-
-  if (!['BOOKING_PAYMENT', 'WALLET_TOPUP'].includes(tx.transactionType))
-    return { success: false, error: `Transaction type ${tx.transactionType} cannot be reversed here.` };
-
-  const current = await getWalletBalance(userId);
-  if (!current) return { success: false, error: 'Wallet not found.' };
-
-  const newBalance =
-    tx.transactionType === 'BOOKING_PAYMENT'
-      ? current.balanceKobo + tx.amountKobo
-      : current.balanceKobo - tx.amountKobo;
-
-  if (newBalance < 0)
-    return { success: false, error: 'Reversal would produce a negative balance.' };
-
-  const { error: walletError } = await (supabase as any)
-    .from('wallets')
-    .update({ balance_kobo: newBalance, updated_at: new Date().toISOString() })
-    .eq('user_id', userId);
-
-  if (walletError)
-    return { success: false, error: 'Wallet reversal update failed.' };
-
-  // FIX LINE 328: removed `satisfies TransactionStatus` (TypeScript syntax error
-  // on untyped table chains) and replaced with explicit `as any` cast because
-  // 'REVERSED' is not in the DB transaction_status enum but is a valid
-  // application-domain status that must be persisted.
-  await (supabase as any)
-    .from('transaction_ledger')
-    .update({ status: 'REVERSED' as any })
-    .eq('id', transactionId);
-
-  const reversal = await writeLedgerEntry({
-    userId,
-    bookingId:        tx.bookingId,
-    transactionType:  'BOOKING_REFUND',
-    amountKobo:       tx.amountKobo,
-    balanceAfterKobo: newBalance,
-    reference:        `REV-${tx.reference}`,
-    status:           'COMPLETED',
-    metadata:         { originalTransactionId: transactionId, reversedAt: new Date().toISOString() },
-  });
-
-  return { success: true, transaction: reversal ?? undefined };
+  return { success: true, entries: (data ?? []).map((row: Record<string, unknown>) => mapLedgerRow(row)) };
 }
