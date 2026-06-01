@@ -5,6 +5,7 @@ import { MapPin, Navigation, Calendar, Users, ArrowRightLeft, Search } from 'luc
 import type { FareSummaryProps } from './FareSummary';
 import FareSummary from './FareSummary';
 import { estimateFare } from '@/lib/pricingEngine';
+import type { VehicleClass, ServiceCategory, BadgeTier, PricingInput } from '@/lib/pricingEngine';
 
 // ─── Local Types ──────────────────────────────────────────────────────────────
 
@@ -17,7 +18,7 @@ interface RouteForm {
   rideClass:          RideClass;
   category:           Category;
   seatsBooked:        number;
-  scheduledAt:        string; // ISO string or ''
+  scheduledAt:        string;
 }
 
 interface EstimatedFareState {
@@ -25,9 +26,26 @@ interface EstimatedFareState {
   error:   string | null;
 }
 
+// ─── UI → PricingEngine Mapping ───────────────────────────────────────────────
+
+/**
+ * Maps the UI RideClass + Category pair to a valid PricingInput VehicleClass.
+ * BUS → ECONOMY_B (Transit Bus), CAR → BUSINESS_A (Microbus default).
+ */
+function resolveVehicleClass(rideClass: RideClass): VehicleClass {
+  return rideClass === 'BUS' ? 'ECONOMY_B' : 'BUSINESS_A';
+}
+
+/**
+ * Maps the UI Category to a valid PricingInput ServiceCategory.
+ * SHARED → SHARE, CHARTER → CHARTER.
+ */
+function resolveServiceCategory(category: Category): ServiceCategory {
+  return category === 'SHARED' ? 'SHARE' : 'CHARTER';
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Naive distance estimate between two Nigerian lat/lng pairs (Haversine, km) */
 function haversineKm(
   lat1: number, lng1: number,
   lat2: number, lng2: number,
@@ -43,10 +61,10 @@ function haversineKm(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Placeholder geocoder — in production wire to Google Maps Places API */
+/** Placeholder geocoder — wire to Google Maps Places API in production */
 async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
-  // Lagos bounding box fallback for dev — replace with real geocoding call
   void address;
+  // Lagos bounding box fallback for dev
   return {
     lat: 6.45 + Math.random() * 0.3,
     lng: 3.35 + Math.random() * 0.3,
@@ -69,7 +87,7 @@ export default function RouteSearchShell() {
     seatsBooked:        1,
     scheduledAt:        '',
   });
-  const [fareState, setFareState]   = useState<EstimatedFareState>({ summary: null, error: null });
+  const [fareState, setFareState]    = useState<EstimatedFareState>({ summary: null, error: null });
   const [isPending, startTransition] = useTransition();
 
   function update<K extends keyof RouteForm>(key: K, val: RouteForm[K]) {
@@ -102,25 +120,35 @@ export default function RouteSearchShell() {
           return;
         }
 
-        const distanceKm  = haversineKm(origin.lat, origin.lng, dest.lat, dest.lng);
-        const durationSec = Math.round((distanceKm / 30) * 3600); // 30 km/h avg speed
-        const now         = form.scheduledAt || new Date().toISOString();
-        const isPeak      = isPeakHour(now);
+        const distanceKm  = haversineKm(origin.lat, origin.lng, dest.lat, dest.lng); 
+        const durationSec = Math.round((distanceKm / 30) * 3600);
+        const nowIso      = form.scheduledAt || new Date().toISOString();
+        const isPeak      = isPeakHour(nowIso);
 
-        // Map UI rideClass → pricingEngine VehicleClass
-        const vehicleClass = form.rideClass === 'BUS' ? 'BUS' : 'SEDAN';
+        // Resolve departure and booking timestamps
+        const departureAt = form.scheduledAt
+          ? new Date(form.scheduledAt)
+          : new Date(Date.now() + 3600 * 1000); // default: 1h from now
+        const bookingAt   = new Date();
+
+        // Map UI selections to validated PricingInput contract fields
+        const vehicleClass:    VehicleClass    = resolveVehicleClass(form.rideClass);
+        const serviceCategory: ServiceCategory = resolveServiceCategory(form.category);
+        const riderBadge:      BadgeTier       = 'none';
 
         const totalKobo = estimateFare({
-          distanceKm,
+          vehicleClass,
+          serviceCategory,
+          distanceKm:        Math.round(distanceKm),
           durationSec,
-          isPeak,
-          vehicleClass: vehicleClass as Parameters<typeof estimateFare>[0]['vehicleClass'],
-          seatsBooked:  form.seatsBooked,
-          category:     form.category,
-          surgeMultiplierBps: isPeak ? 15000 : 10000, // 150% peak / 100% off-peak
-        });
+          departureAt,
+          bookingAt,
+          riderBadge,
+          cliqqueMemberCount: 0,
+          trafficSurchargeKobo: 0,
+        } as PricingInput);
 
-        // Decompose estimate into constituent components for display
+        // Decompose estimate into constituent display components
         const baseFareKobo     = Math.round(totalKobo * 0.30);
         const distanceFareKobo = Math.round(totalKobo * 0.35);
         const timeFareKobo     = Math.round(totalKobo * 0.15);
@@ -141,9 +169,9 @@ export default function RouteSearchShell() {
           isPeak,
           distanceKm,
           durationSec,
-          seatsBooked:   form.seatsBooked,
-          rideClass:     form.rideClass,
-          category:      form.category,
+          seatsBooked:  form.seatsBooked,
+          rideClass:    form.rideClass,
+          category:     form.category,
         };
 
         setFareState({ summary, error: null });
@@ -156,7 +184,8 @@ export default function RouteSearchShell() {
 
   return (
     <div className="w-full space-y-4">
-      {/* ── Route Input Card ── */}
+
+      {/* ── Route Input Card ────────────────────────────────────────────── */}
       <div className="rounded-xl border border-neutral-800 bg-[#090d16] p-5 shadow-2xl">
         <div className="mb-4 flex items-center gap-2 border-b border-neutral-800 pb-3">
           <Search className="h-4 w-4 text-amber-500" />
@@ -166,6 +195,7 @@ export default function RouteSearchShell() {
         </div>
 
         <div className="space-y-3">
+
           {/* Origin */}
           <div className="relative">
             <label className="mb-1 block font-mono text-[10px] uppercase tracking-widest text-slate-400">
@@ -183,7 +213,7 @@ export default function RouteSearchShell() {
             </div>
           </div>
 
-          {/* Swap Button */}
+          {/* Swap */}
           <div className="flex justify-center">
             <button
               type="button"
@@ -288,13 +318,17 @@ export default function RouteSearchShell() {
 
           {/* Error */}
           {fareState.error && (
-            <p className="text-center font-mono text-[11px] text-red-400">{fareState.error}</p>
+            <p className="text-center font-mono text-[11px] text-red-400">
+              {fareState.error}
+            </p>
           )}
+
         </div>
       </div>
 
-      {/* ── Fare Summary ── */}
+      {/* ── Fare Summary ────────────────────────────────────────────────── */}
       {fareState.summary && <FareSummary {...fareState.summary} />}
+
     </div>
   );
 }
