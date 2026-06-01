@@ -1,4 +1,4 @@
-/ src/app/api/webhooks/korapay/route.ts
+// src/app/api/webhooks/korapay/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient }              from '@/lib/supabase/server';
 import crypto                        from 'crypto';
