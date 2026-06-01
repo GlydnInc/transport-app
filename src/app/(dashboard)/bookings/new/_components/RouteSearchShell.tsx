@@ -123,7 +123,7 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
         vehicleClass:    selectedClass || 'BUSINESS_B', // PRIORITY defaults to dispatch assignment
         serviceCategory: selectedCategory as ServiceCategory,
         passengerCount,
-        scheduledAt:     departureDate.toISOString(),
+        scheduled_at:     departureDate.toISOString(),
       });
 
       if (!result.success) {
