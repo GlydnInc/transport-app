@@ -26,6 +26,7 @@ export interface ProcessBookingInput {
 }
 
 export interface ProcessBookingResult {
+  success:           boolean;
   bookingId?:        string;
   paymentReference?: string;
   checkoutUrl?:      string;
