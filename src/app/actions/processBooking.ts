@@ -9,13 +9,17 @@ import { generateReference } from '@/lib/korapay/client';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface ProcessBookingInput {
+  routeId: string;
+  vehicleClass: string;
+  serviceCategory: ServiceCategory;
+  passengerCount: number;
   origin_address:       string;
   origin_lat:           number;
   origin_lng:           number;
   destination_address:  string;
   destination_lat:      number;
   destination_lng:      number;
-  category:             'CHARTER' | 'SHARED';
+  category:             'CHARTER' | 'SHARE';
   is_priority:          boolean;
   scheduled_at?:        string;
   negotiated_fare_kobo?: number;
