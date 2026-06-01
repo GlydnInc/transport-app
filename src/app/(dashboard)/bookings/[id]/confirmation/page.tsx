@@ -8,7 +8,7 @@ import { CalendarButton } from './CalendarButton';
 
 interface BookingRow {
   id:                  string;
-  category:            'CHARTER' | 'SHARED';
+  category:            'CHARTER' | 'SHARE';
   origin_address:      string;
   destination_address: string;
   scheduled_at:        string | null;
