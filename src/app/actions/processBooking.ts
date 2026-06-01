@@ -58,8 +58,8 @@ export async function processBooking(
   if (!bookingResult.success || !bookingResult.booking)
     return { success: false, error: bookingResult.error ?? 'Booking creation failed.' };
 
-  const booking   = bookingResult.booking;
-  const fareKobo  = bookingResult.fareKobo ?? booking.fare_kobo;
+  const booking  = bookingResult.booking;
+  const fareKobo = bookingResult.fareKobo ?? booking.fare_kobo;
 
   // Step 2: Attempt wallet debit
   const walletResult = await getWallet(userId);
@@ -71,7 +71,7 @@ export async function processBooking(
       const debitResult: TransactionResult = await debitWalletForBooking(
         userId,
         booking.id,
-        fareKobo
+        fareKobo,
       );
 
       if (debitResult.success) {
@@ -102,7 +102,6 @@ export async function processBooking(
   const payData = await payRes.json().catch(() => ({ error: 'Invalid payment response.' }));
 
   if (!payRes.ok || !payData.checkoutUrl) {
-    // Mark payment as FAILED — booking record already exists
     await updatePaymentStatus(booking.id, 'FAILED');
     return {
       success: false,

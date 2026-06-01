@@ -16,16 +16,32 @@ export interface ForfeitureSplit {
 }
 
 export interface CreateBookingPayload {
-  routeId:        string;
-  vehicleClass:   string;
+  routeId:         string;
+  vehicleClass:    string;
   serviceCategory: string;
-  passengerCount: number;
-  scheduledAt:    string;
+  passengerCount:  number;
+  scheduledAt:     string;
+  userId:          string;
+}
+
+export interface BookingRecord {
+  id:               string;
+  passenger_id:     string;
+  route_id:         string;
+  vehicle_class:    string;
+  service_category: string;
+  passenger_count:  number;
+  scheduled_at:     string;
+  fare_kobo:        number;
+  status:           string;
+  payment_status:   string;
+  created_at:       string;
 }
 
 export interface BookingServiceResult {
   success:   boolean;
   bookingId?: string;
+  booking?:  BookingRecord;
   fareKobo?: number;
   error?:    string;
 }
@@ -82,6 +98,82 @@ export function computeForfeitureDistribution(grossEscrowKobo: number): Forfeitu
   };
 }
 
+// ─── Core Service Functions ───────────────────────────────────────────────────
+
+export async function createBookingService(
+  payload: CreateBookingPayload
+): Promise<BookingServiceResult> {
+  const supabase = createClient();
+
+  // Validate booking window before any DB write
+  validateBookingWindow(new Date(payload.scheduledAt));
+
+  // Derive fare: pricing engine stub — replace with real RPC when live
+  const fareKobo = 0; // p_fare_kobo resolved server-side via pricing RPC
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .insert({
+      passenger_id:     payload.userId,
+      route_id:         payload.routeId,
+      vehicle_class:    payload.vehicleClass,
+      service_category: payload.serviceCategory,
+      passenger_count:  payload.passengerCount,
+      scheduled_at:     payload.scheduledAt,
+      fare_kobo:        fareKobo,
+      status:           'PENDING',
+      payment_status:   'PENDING',
+    } as any)
+    .select()
+    .single();
+
+  if (error || !data) {
+    return { success: false, error: error?.message ?? 'Booking insert failed.' };
+  }
+
+  return {
+    success:  true,
+    bookingId: (data as BookingRecord).id,
+    booking:  data as BookingRecord,
+    fareKobo: (data as BookingRecord).fare_kobo,
+  };
+}
+
+export async function cancelBookingService(
+  bookingId: string,
+  userId:    string
+): Promise<BookingServiceResult> {
+  const supabase = createClient();
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('bookings')
+    .select('*')
+    .eq('id', bookingId)
+    .eq('passenger_id', userId)
+    .single();
+
+  if (fetchError || !existing) {
+    return { success: false, error: 'Booking not found or access denied.' };
+  }
+
+  const record = existing as BookingRecord;
+
+  if (['CANCELLED', 'COMPLETED'].includes(record.status)) {
+    return { success: false, error: `Cannot cancel a booking with status: ${record.status}` };
+  }
+
+  const { error: cancelError } = await supabase
+    .from('bookings')
+    .update({ status: 'CANCELLED', updated_at: new Date().toISOString() } as any)
+    .eq('id', bookingId);
+
+  if (cancelError) {
+    return { success: false, error: cancelError.message };
+  }
+
+  return { success: true, bookingId };
+}
+
 // ─── RPC Invocations ──────────────────────────────────────────────────────────
 
 export async function invokeClaimSeatAndDispatch(supabaseClient: ReturnType<typeof createClient>, payload: {
@@ -94,39 +186,39 @@ export async function invokeClaimSeatAndDispatch(supabaseClient: ReturnType<type
   manualFeeKobo: number;
 }): Promise<void> {
   const { error } = await (supabaseClient as any).rpc('claim_seat_and_dispatch', {
-    p_booking_id:    payload.bookingId,
-    p_rider_id:      payload.riderId,
-    p_schedule_id:   payload.scheduleId,
-    p_seat_position: payload.seatPosition,
-    p_badge_tier:    payload.badgeTier,
-    p_discount_bps:  payload.discountBps,
+    p_booking_id:      payload.bookingId,
+    p_rider_id:        payload.riderId,
+    p_schedule_id:     payload.scheduleId,
+    p_seat_position:   payload.seatPosition,
+    p_badge_tier:      payload.badgeTier,
+    p_discount_bps:    payload.discountBps,
     p_manual_fee_kobo: payload.manualFeeKobo,
   });
   if (error) throw new Error(`ATOMIC_DISPATCH_FAILURE: ${error.message}`);
 }
 
 export async function processForfeitureExecution(supabaseClient: ReturnType<typeof createClient>, payload: {
-  bookingId:      string;
-  riderId:        string;
+  bookingId:       string;
+  riderId:         string;
   grossEscrowKobo: number;
 }): Promise<void> {
   const split = computeForfeitureDistribution(payload.grossEscrowKobo);
 
   const { error } = await (supabaseClient as any).rpc('cancel_booking_with_penalty', {
-    p_booking_id:                   payload.bookingId,
-    p_rider_id:                     payload.riderId,
-    p_penalty_kobo:                 split.grossForfeitedKobo,
-    p_refund_kobo:                  0,
-    p_forfeiture_app_fee_kobo:      split.appFeeKobo,
-    p_forfeiture_maintenance_kobo:  split.maintenanceSinkingKobo,
-    p_forfeiture_driver_kobo:       split.driverPayoutKobo,
-    p_forfeiture_platform_kobo:     split.platformRetainedShareKobo,
-    p_reason:                       'PASSENGER_BOARDING_ABANDONMENT_FORFEITURE',
+    p_booking_id:                  payload.bookingId,
+    p_rider_id:                    payload.riderId,
+    p_penalty_kobo:                split.grossForfeitedKobo,
+    p_refund_kobo:                 0,
+    p_forfeiture_app_fee_kobo:     split.appFeeKobo,
+    p_forfeiture_maintenance_kobo: split.maintenanceSinkingKobo,
+    p_forfeiture_driver_kobo:      split.driverPayoutKobo,
+    p_forfeiture_platform_kobo:    split.platformRetainedShareKobo,
+    p_reason:                      'PASSENGER_BOARDING_ABANDONMENT_FORFEITURE',
   });
   if (error) throw new Error(`LEDGER_FORFEITURE_MIGRATION_ERROR: ${error.message}`);
 }
 
-// ─── BookingRepository (required by KoraPayFunding & WalletFundingWrapper) ───
+// ─── BookingRepository ────────────────────────────────────────────────────────
 
 export class BookingRepository {
   private supabase = createClient();
@@ -156,7 +248,7 @@ export class BookingRepository {
 
 export async function updatePaymentStatus(
   bookingId: string,
-  status: string,
+  status:    string,
   reference?: string,
 ): Promise<BookingServiceResult> {
   const supabase = createClient();
@@ -184,7 +276,11 @@ export async function listUserBookings(riderId: string) {
 
 export async function adminListBookings(limit = 20, offset = 0, status?: string) {
   const supabase = createClient();
-  let query = supabase.from('bookings').select('*').order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  let query = supabase
+    .from('bookings')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
   if (status) query = query.eq('status', status as any);
   const { data } = await query;
   return { success: true, data: data ?? [] };
