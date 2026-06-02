@@ -1,13 +1,13 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
-import { useServiceWorker } from '@/hooks/useServiceWorker';
+import { ServiceWorkerMount } from '@/components/ServiceWorkerMount';
 import '@/app/globals.css';
 
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: 'GLYDN',
-  description: 'Flight-style pre-booking transport ecosystem',
+  description: 'Premium pre-booking transport ecosystem',
 };
 
 export default function RootLayout({
@@ -15,20 +15,19 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Invoked unconditionally at the root level to pass strict Next.js compilation rules
-  useServiceWorker();
-
   return (
     <html lang="en" className="dark">
-      <body className={`${inter.className} bg-[#090D16] text-[#cbd5e1] antialiased`}>
+      <body
+        className={`${inter.className} bg-[#090d16] text-slate-300 antialiased`}
+      >
+        {/*
+          ServiceWorkerMount is a 'use client' component.
+          Rendering it here registers the SW without polluting
+          the Server Component root layout with hook calls.
+        */}
+        <ServiceWorkerMount />
         {children}
       </body>
     </html>
   );
-}
-
-// Client engine wrapper preventing layouts from throwing compilation trace drops
-function ServiceWorkerMount() {
-  useServiceWorker(); // Called unconditionally to obey React Hook lifecycle compilation rules
-  return null;
 }
