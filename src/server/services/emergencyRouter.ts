@@ -1,43 +1,56 @@
 // src/server/services/emergencyRouter.ts
 
 import { SESClient, SendEmailCommand, SendEmailCommandInput } from "@aws-sdk/client-ses";
-import { Server as SocketIOServer } from "socket.io";
+
+// ─── Socket Server Interface ──────────────────────────────────────────────────
+// socket.io is not installed as a direct dependency — this structural interface
+// matches exactly the surface used by this module (to().emit + emit).
+// The actual socket.io Server instance satisfies this at runtime via duck-typing.
+
+interface SocketRoom {
+  emit(event: string, payload: unknown): void;
+}
+
+interface SocketServer {
+  to(room: string): SocketRoom;
+  emit(event: string, payload: unknown): void;
+}
 
 // ─── Domain Types ─────────────────────────────────────────────────────────────
 
 export interface EmergencyContact {
-  name: string;
+  name:  string;
   phone: string;
   email: string;
 }
 
 export interface InstinctModePayload {
-  passengerId: string;
-  rideId: string;
-  driverId: string;
+  passengerId:  string;
+  rideId:       string;
+  driverId:     string;
   vehiclePlate: string;
-  currentLat: number;
-  currentLng: number;
-  trackingUrl: string;
-  triggeredAt: Date;
+  currentLat:   number;
+  currentLng:   number;
+  trackingUrl:  string;
+  triggeredAt:  Date;
 }
 
 export interface DispatchResult {
-  passengerId: string;
-  rideId: string;
+  passengerId:  string;
+  rideId:       string;
   contactCount: number;
   channels: {
-    ses: ChannelResult[];
+    ses:      ChannelResult[];
     whatsapp: ChannelResult[];
-    socket: ChannelResult;
+    socket:   ChannelResult;
   };
 }
 
 export interface ChannelResult {
-  success: boolean;
-  target?: string;
-  error?: string;
-  timestamp: Date;
+  success:    boolean;
+  target?:    string;
+  error?:     string;
+  timestamp:  Date;
 }
 
 // ─── Repository Contract ──────────────────────────────────────────────────────
@@ -46,30 +59,30 @@ export interface EscortRepository {
   getEmergencyContactsByPassengerId(passengerId: string): Promise<EmergencyContact[]>;
 }
 
-// ─── WhatsApp Interface Types ──────────────────────────────────────────────────
+// ─── WhatsApp Interface Types ─────────────────────────────────────────────────
 
 interface WhatsAppMessage {
-  to: string; // E.164 format e.g. +2348012345678
+  to:   string; // E.164 format e.g. +2348012345678
   type: "text";
   text: { body: string };
 }
 
 interface WhatsAppAPIConfig {
   phoneNumberId: string;
-  accessToken: string;
-  apiVersion: string;
+  accessToken:   string;
+  apiVersion:    string;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const REQUIRED_CONTACT_COUNT = 3;
-const WHATSAPP_REQUEST_TIMEOUT_MS = 8000;
-const SOCKET_EVENT = "EMERGENCY_INSTINCT_TRIGGER" as const;
+const REQUIRED_CONTACT_COUNT       = 3;
+const WHATSAPP_REQUEST_TIMEOUT_MS  = 8000;
+const SOCKET_EVENT                 = "EMERGENCY_INSTINCT_TRIGGER" as const;
 
 const sesClient = new SESClient({
   region: process.env.AWS_REGION ?? "us-east-1",
   credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+    accessKeyId:     process.env.AWS_ACCESS_KEY_ID!,
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
   },
 });
@@ -80,7 +93,7 @@ const sesClient = new SESClient({
 
 function buildEmergencyEmailHtml(
   contact: EmergencyContact,
-  payload: InstinctModePayload
+  payload: InstinctModePayload,
 ): string {
   const time = payload.triggeredAt.toUTCString();
   return `<!DOCTYPE html>
@@ -127,7 +140,7 @@ function buildEmergencyEmailHtml(
                     <p style="margin:0 0 14px 0;font-size:12px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:1.5px;">Incident Details</p>
                     <table width="100%" cellpadding="4" cellspacing="0" border="0">
                       <tr>
-                        <td style="font-size:12px;color:#64748b;width:140px;">Ride ID</td>
+                        <td style="font-size:12px;color:#64748b;width:140px;">Cruise ID</td>
                         <td style="font-size:13px;color:#cbd5e1;font-weight:600;">${payload.rideId}</td>
                       </tr>
                       <tr>
@@ -135,7 +148,7 @@ function buildEmergencyEmailHtml(
                         <td style="font-size:13px;color:#cbd5e1;font-weight:600;">${payload.vehiclePlate}</td>
                       </tr>
                       <tr>
-                        <td style="font-size:12px;color:#64748b;">Driver ID</td>
+                        <td style="font-size:12px;color:#64748b;">Operator ID</td>
                         <td style="font-size:13px;color:#cbd5e1;font-weight:600;">${payload.driverId}</td>
                       </tr>
                       <tr>
@@ -189,23 +202,23 @@ function buildEmergencyEmailHtml(
 
 async function dispatchSESAlert(
   contact: EmergencyContact,
-  payload: InstinctModePayload
+  payload: InstinctModePayload,
 ): Promise<ChannelResult> {
   const params: SendEmailCommandInput = {
-    Source: process.env.SES_SENDER_ADDRESS!,
+    Source:      process.env.SES_SENDER_ADDRESS!,
     Destination: { ToAddresses: [contact.email] },
     Message: {
       Subject: {
-        Data: `[GLYDN EMERGENCY] Instinct Mode Activated — Ride ${payload.rideId}`,
+        Data:    `[GLYDN EMERGENCY] Instinct Mode Activated — Cruise ${payload.rideId}`,
         Charset: "UTF-8",
       },
       Body: {
         Html: {
-          Data: buildEmergencyEmailHtml(contact, payload),
+          Data:    buildEmergencyEmailHtml(contact, payload),
           Charset: "UTF-8",
         },
         Text: {
-          Data: `GLYDN EMERGENCY ALERT\n\nDear ${contact.name},\n\nInstinct Mode has been activated for Ride ID: ${payload.rideId}.\nVehicle: ${payload.vehiclePlate} | Driver: ${payload.driverId}\nTriggered: ${payload.triggeredAt.toUTCString()}\nCoordinates: ${payload.currentLat}, ${payload.currentLng}\n\nLive Tracking: ${payload.trackingUrl}\n\nIf in immediate danger, call 112 or 911.\n\n— GLYDN Security Engine`,
+          Data:    `GLYDN EMERGENCY ALERT\n\nDear ${contact.name},\n\nInstinct Mode has been activated for Cruise ID: ${payload.rideId}.\nVehicle: ${payload.vehiclePlate} | Operator: ${payload.driverId}\nTriggered: ${payload.triggeredAt.toUTCString()}\nCoordinates: ${payload.currentLat}, ${payload.currentLng}\n\nLive Tracking: ${payload.trackingUrl}\n\nIf in immediate danger, call 112 or 911.\n\n— GLYDN Security Engine`,
           Charset: "UTF-8",
         },
       },
@@ -221,39 +234,39 @@ async function dispatchSESAlert(
   }
 }
 
-// ─── Channel: WhatsApp Business API ───────────────────────────────────────────
+// ─── Channel: WhatsApp Business API ──────────────────────────────────────────
 
 async function dispatchWhatsAppAlert(
   contact: EmergencyContact,
-  payload: InstinctModePayload
+  payload: InstinctModePayload,
 ): Promise<ChannelResult> {
   const config: WhatsAppAPIConfig = {
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID!,
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
-    apiVersion: process.env.WHATSAPP_API_VERSION ?? "v19.0",
+    accessToken:   process.env.WHATSAPP_ACCESS_TOKEN!,
+    apiVersion:    process.env.WHATSAPP_API_VERSION ?? "v19.0",
   };
 
   const endpoint = `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/messages`;
 
   const messageBody: WhatsAppMessage = {
-    to: contact.phone,
+    to:   contact.phone,
     type: "text",
     text: {
-      body: `🚨 *GLYDN EMERGENCY ALERT*\n\nDear ${contact.name},\n\nA passenger in your emergency contacts has activated *Instinct Mode*.\n\n*Ride ID:* ${payload.rideId}\n*Vehicle:* ${payload.vehiclePlate}\n*Time:* ${payload.triggeredAt.toUTCString()}\n\n📍 Track live location:\n${payload.trackingUrl}\n\nIf in immediate danger, call *112* or *911* now.\n\n— GLYDN Security Engine`,
+      body: `🚨 *GLYDN EMERGENCY ALERT*\n\nDear ${contact.name},\n\nA passenger in your emergency contacts has activated *Instinct Mode*.\n\n*Cruise ID:* ${payload.rideId}\n*Vehicle:* ${payload.vehiclePlate}\n*Time:* ${payload.triggeredAt.toUTCString()}\n\n📍 Track live location:\n${payload.trackingUrl}\n\nIf in immediate danger, call *112* or *911* now.\n\n— GLYDN Security Engine`,
     },
   };
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), WHATSAPP_REQUEST_TIMEOUT_MS);
+  const timeoutId  = setTimeout(() => controller.abort(), WHATSAPP_REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(endpoint, {
-      method: "POST",
+      method:  "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${config.accessToken}`,
+        Authorization:  `Bearer ${config.accessToken}`,
       },
-      body: JSON.stringify(messageBody),
+      body:   JSON.stringify(messageBody),
       signal: controller.signal,
     });
 
@@ -262,9 +275,9 @@ async function dispatchWhatsAppAlert(
     if (!response.ok) {
       const errorBody = await response.text();
       return {
-        success: false,
-        target: contact.phone,
-        error: `WhatsApp API error ${response.status}: ${errorBody}`,
+        success:   false,
+        target:    contact.phone,
+        error:     `WhatsApp API error ${response.status}: ${errorBody}`,
         timestamp: new Date(),
       };
     }
@@ -274,9 +287,9 @@ async function dispatchWhatsAppAlert(
     clearTimeout(timeoutId);
     const message = error instanceof Error ? error.message : String(error);
     return {
-      success: false,
-      target: contact.phone,
-      error: `WhatsApp dispatch failed: ${message}`,
+      success:   false,
+      target:    contact.phone,
+      error:     `WhatsApp dispatch failed: ${message}`,
       timestamp: new Date(),
     };
   }
@@ -285,32 +298,32 @@ async function dispatchWhatsAppAlert(
 // ─── Channel: In-App Realtime Socket Broadcast ────────────────────────────────
 
 export interface InstinctSocketPayload {
-  event: typeof SOCKET_EVENT;
-  rideId: string;
-  passengerId: string;
-  driverId: string;
+  event:        typeof SOCKET_EVENT;
+  rideId:       string;
+  passengerId:  string;
+  driverId:     string;
   vehiclePlate: string;
-  coordinates: { lat: number; lng: number };
-  trackingUrl: string;
-  triggeredAt: Date;
-  severity: "CRITICAL";
+  coordinates:  { lat: number; lng: number };
+  trackingUrl:  string;
+  triggeredAt:  Date;
+  severity:     "CRITICAL";
 }
 
 function broadcastSocketAlert(
-  io: SocketIOServer,
-  payload: InstinctModePayload
+  io:      SocketServer,
+  payload: InstinctModePayload,
 ): ChannelResult {
   try {
     const socketPayload: InstinctSocketPayload = {
-      event: SOCKET_EVENT,
-      rideId: payload.rideId,
-      passengerId: payload.passengerId,
-      driverId: payload.driverId,
+      event:        SOCKET_EVENT,
+      rideId:       payload.rideId,
+      passengerId:  payload.passengerId,
+      driverId:     payload.driverId,
       vehiclePlate: payload.vehiclePlate,
-      coordinates: { lat: payload.currentLat, lng: payload.currentLng },
-      trackingUrl: payload.trackingUrl,
-      triggeredAt: payload.triggeredAt,
-      severity: "CRITICAL",
+      coordinates:  { lat: payload.currentLat, lng: payload.currentLng },
+      trackingUrl:  payload.trackingUrl,
+      triggeredAt:  payload.triggeredAt,
+      severity:     "CRITICAL",
     };
 
     io.to("admin:control-panel").emit(SOCKET_EVENT, socketPayload);
@@ -327,8 +340,8 @@ function broadcastSocketAlert(
 
 export async function triggerInstinctModeDispatch(
   repository: EscortRepository,
-  io: SocketIOServer,
-  payload: InstinctModePayload
+  io:         SocketServer,
+  payload:    InstinctModePayload,
 ): Promise<DispatchResult> {
   const contacts = await repository.getEmergencyContactsByPassengerId(payload.passengerId);
 
@@ -343,13 +356,13 @@ export async function triggerInstinctModeDispatch(
       `[GLYDN:EmergencyRouter] CRITICAL — Zero emergency contacts returned for passenger ${payload.passengerId}. Aborting channel dispatch.`
     );
     return {
-      passengerId: payload.passengerId,
-      rideId: payload.rideId,
+      passengerId:  payload.passengerId,
+      rideId:       payload.rideId,
       contactCount: 0,
       channels: {
-        ses: [],
+        ses:      [],
         whatsapp: [],
-        socket: broadcastSocketAlert(io, payload),
+        socket:   broadcastSocketAlert(io, payload),
       },
     };
   }
@@ -388,22 +401,22 @@ export async function triggerInstinctModeDispatch(
   }
 
   console.log(`[GLYDN:EmergencyRouter] Instinct Mode dispatch complete`, {
-    passengerId: payload.passengerId,
-    rideId: payload.rideId,
-    contactCount: contacts.length,
-    sesSuccessCount: sesResults.filter((r) => r.success).length,
+    passengerId:          payload.passengerId,
+    rideId:               payload.rideId,
+    contactCount:         contacts.length,
+    sesSuccessCount:      sesResults.filter((r) => r.success).length,
     whatsappSuccessCount: whatsappResults.filter((r) => r.success).length,
-    socketSuccess: socketResult.success,
+    socketSuccess:        socketResult.success,
   });
 
   return {
-    passengerId: payload.passengerId,
-    rideId: payload.rideId,
+    passengerId:  payload.passengerId,
+    rideId:       payload.rideId,
     contactCount: contacts.length,
     channels: {
-      ses: sesResults,
+      ses:      sesResults,
       whatsapp: whatsappResults,
-      socket: socketResult,
+      socket:   socketResult,
     },
   };
 }

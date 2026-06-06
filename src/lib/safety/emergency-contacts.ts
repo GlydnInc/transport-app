@@ -3,8 +3,7 @@
  * File: src/lib/safety/emergency-contacts.ts
  */
 
-import { createClient }          from '@/lib/supabase/server';
-import type { Database }         from '@/types/supabase';
+import { createClient } from '@/lib/supabase/server';
 
 export type EmergencyContactRelationship =
   | 'spouse' | 'parent' | 'sibling' | 'child' | 'friend' | 'colleague' | 'other';
@@ -36,7 +35,6 @@ const TABLE      = 'emergency_contacts' as const;
 export async function getEmergencyContactsByPassengerId(passengerId: string): Promise<ContactsResult> {
   if (!passengerId?.trim()) return { data: null, error: 'Invalid passenger or user ID.' };
 
-  // createClient is async in this project's server.ts
   const supabase = await createClient();
 
   const { data, error } = await (supabase as any)
@@ -52,13 +50,13 @@ export async function getEmergencyContactsByPassengerId(passengerId: string): Pr
 
 export async function upsertContactSlot(
   passengerId: string,
-  contact:     Omit<EmergencyContact, 'id' | 'user_id' | 'is_active' | 'created_at' | 'updated_at'>
+  contact:     Omit<EmergencyContact, 'id' | 'user_id' | 'is_active' | 'created_at' | 'updated_at'>,
 ): Promise<{ data: string | null; error: string | null }> {
-  if (!passengerId?.trim()) return { data: null, error: 'Authentication state validation fault: missing identifier.' };
-  if (!E164_REGEX.test(contact.phone_number)) return { data: null, error: `Phone number ${contact.phone_number} fails rigid E.164 verification pattern rules.` };
-  if (contact.full_name.length < 2 || contact.full_name.length > 100) return { data: null, error: 'Full name invariant error: string length must be between 2 and 100 characters.' };
-  if (!contact.notify_by_sms && !contact.notify_by_email && !contact.notify_by_call) return { data: null, error: 'Constraint violation: Minimum of one communication alert stream must be configured active.' };
-  if (contact.slot < 1 || contact.slot > 3) return { data: null, error: 'Index bound violation: Slot assignment must translate exactly to 1, 2, or 3.' };
+  if (!passengerId?.trim())                   return { data: null, error: 'Authentication state validation fault: missing identifier.' };
+  if (!E164_REGEX.test(contact.phone_number)) return { data: null, error: `Phone number ${contact.phone_number} fails E.164 verification.` };
+  if (contact.full_name.length < 2 || contact.full_name.length > 100) return { data: null, error: 'Full name must be between 2 and 100 characters.' };
+  if (!contact.notify_by_sms && !contact.notify_by_email && !contact.notify_by_call) return { data: null, error: 'At least one notification channel must be active.' };
+  if (contact.slot < 1 || contact.slot > 3)  return { data: null, error: 'Slot must be 1, 2, or 3.' };
 
   const supabase = await createClient();
 
@@ -83,7 +81,7 @@ export async function upsertContactSlot(
 }
 
 export async function passengerHasRequiredContacts(
-  passengerId: string
+  passengerId: string,
 ): Promise<{ satisfied: boolean; count: number; error: string | null }> {
   const { data, error } = await getEmergencyContactsByPassengerId(passengerId);
   if (error) return { satisfied: false, count: 0, error };

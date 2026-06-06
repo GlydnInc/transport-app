@@ -1,11 +1,11 @@
-// src/app/(dashboard)/bookings/new/_components/RouteSearchShell.tsx
 'use client';
 
 import React, { useState, useTransition } from 'react';
 import { processBooking } from '@/app/actions/processBooking';
-import type { ServiceCategory, VehicleClass } from '@/lib/pricingEngine';
+import type { BookingSubCategory } from '@/lib/bookingTypes';
+import type { VehicleClass } from '@/lib/pricingEngine';
 
-// ─── RouteRecord: canonical interface — imported by page.tsx from this file ───
+// ─── RouteRecord ──────────────────────────────────────────────────────────────
 export interface RouteRecord {
   id:                   string;
   origin_label:         string;
@@ -18,26 +18,38 @@ export interface RouteRecord {
   duration_sec:         number;
   polyline:             string;
   available_classes:    VehicleClass[];
-  available_categories: ServiceCategory[];
+  available_categories: BookingSubCategory[];
 }
 
-// ─── Props interface — must exactly match what page.tsx passes ────────────────
 export interface RouteSearchShellProps {
   routes: RouteRecord[];
   userId: string;
 }
 
-// ─── Service category display metadata ───────────────────────────────────────
-const SERVICE_META: Record<ServiceCategory, { label: string; description: string; color: string }> = {
-  SHARE:     { label: 'Share',     description: 'Share seats — most affordable',                color: 'text-emerald-400' },
-  CHARTER:   { label: 'Charter',   description: 'Exclusive vehicle — full privacy',              color: 'text-sky-400'     },
-  EXPRESS:   { label: 'Express',   description: 'Fast-lane dedicated service',                   color: 'text-amber-400'   },
-  EXECUTIVE: { label: 'Executive', description: 'Premium cabin — business class comfort',        color: 'text-violet-400'  },
-  TRAVEL:    { label: 'Travel',    description: 'Long-distance intercity routes',                color: 'text-rose-400'    },
-  PRIORITY:  { label: 'Priority',  description: 'Emergency & urgency dispatch — HEV fleet only', color: 'text-red-400'    },
+// ─── Service sub-category display metadata ────────────────────────────────────
+// "Share First" collapses SHARE_FIRST_PLUS / SHARE_FIRST_MINUS under one label.
+type DisplayCategory =
+  | 'CHARTER'
+  | 'SHARE_ECONOMY_A'
+  | 'SHARE_ECONOMY_B'
+  | 'SHARE_BUSINESS_A'
+  | 'SHARE_BUSINESS_B'
+  | 'SHARE_FIRST'; // UI-only collapsed label
+
+const SERVICE_DISPLAY_META: Record<DisplayCategory, { label: string; description: string; color: string }> = {
+  CHARTER:          { label: 'Charter',          description: 'Exclusive Cruise — full privacy',                color: 'text-sky-400'     },
+  SHARE_ECONOMY_A:  { label: 'Share Economy A',  description: 'Shared Cruise — Economy A class',               color: 'text-emerald-400' },
+  SHARE_ECONOMY_B:  { label: 'Share Economy B',  description: 'Shared Cruise — Economy B class',               color: 'text-emerald-500' },
+  SHARE_BUSINESS_A: { label: 'Share Business A', description: 'Shared Cruise — Business A cabin',              color: 'text-amber-400'   },
+  SHARE_BUSINESS_B: { label: 'Share Business B', description: 'Shared Cruise — Business B cabin',              color: 'text-amber-500'   },
+  SHARE_FIRST:      { label: 'Share First',       description: 'First Class shared Cruise — select tier below', color: 'text-violet-400'  },
 };
 
-// ─── Vehicle class display labels ────────────────────────────────────────────
+const SHARE_FIRST_SUB_META: Record<'SHARE_FIRST_PLUS' | 'SHARE_FIRST_MINUS', { label: string; description: string }> = {
+  SHARE_FIRST_PLUS:  { label: 'First Class A+', description: 'Premium First — executive comfort' },
+  SHARE_FIRST_MINUS: { label: 'First Class A−', description: 'First Class entry — elevated comfort' },
+};
+
 const VEHICLE_CLASS_LABELS: Record<VehicleClass, string> = {
   ECONOMY_B:     'Economy B',
   ECONOMY_A:     'Economy A',
@@ -48,19 +60,31 @@ const VEHICLE_CLASS_LABELS: Record<VehicleClass, string> = {
   PREMIUM:       'Premium',
 };
 
+// Derive the set of DisplayCategory values from a list of BookingSubCategory
+function toDisplayCategories(subs: BookingSubCategory[]): DisplayCategory[] {
+  const set = new Set<DisplayCategory>();
+  for (const s of subs) {
+    if (s === 'CHARTER')           set.add('CHARTER');
+    else if (s === 'SHARE_ECONOMY_A')  set.add('SHARE_ECONOMY_A');
+    else if (s === 'SHARE_ECONOMY_B')  set.add('SHARE_ECONOMY_B');
+    else if (s === 'SHARE_BUSINESS_A') set.add('SHARE_BUSINESS_A');
+    else if (s === 'SHARE_BUSINESS_B') set.add('SHARE_BUSINESS_B');
+    else if (s === 'SHARE_FIRST_PLUS' || s === 'SHARE_FIRST_MINUS') set.add('SHARE_FIRST');
+  }
+  return Array.from(set);
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function RouteSearchShell({ routes, userId }: RouteSearchShellProps) {
-  // Suppress unused — userId available for downstream auth checks
   void userId;
 
-  const [selectedRouteId,  setSelectedRouteId]  = useState<string>('');
-  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | ''>('');
-  const [selectedClass,    setSelectedClass]    = useState<VehicleClass | ''>('');
-  const [passengerCount,   setPassengerCount]   = useState<number>(1);
-  const [scheduledAt,      setScheduledAt]      = useState<string>('');
-  const [isPriority,       setIsPriority]       = useState<boolean>(false);
-  const [priorityReason,   setPriorityReason]   = useState<string>('');
+  const [selectedRouteId,      setSelectedRouteId]      = useState<string>('');
+  const [selectedDisplay,      setSelectedDisplay]      = useState<DisplayCategory | ''>('');
+  const [selectedFirstSub,     setSelectedFirstSub]     = useState<'SHARE_FIRST_PLUS' | 'SHARE_FIRST_MINUS' | ''>('');
+  const [selectedClass,        setSelectedClass]        = useState<VehicleClass | ''>('');
+  const [passengerCount,       setPassengerCount]       = useState<number>(1);
+  const [scheduledAt,          setScheduledAt]          = useState<string>('');
 
   const [formError,  setFormError]  = useState<string>('');
   const [successMsg, setSuccessMsg] = useState<string>('');
@@ -68,102 +92,91 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? null;
 
-  function handleRouteChange(id: string): void {
-    setSelectedRouteId(id);
-    setSelectedCategory('');
-    setSelectedClass('');
-    setIsPriority(false);
-    setFormError('');
-    setSuccessMsg('');
-  }
-
-  function handleCategoryChange(cat: ServiceCategory): void {
-    setSelectedCategory(cat);
-    setIsPriority(cat === 'PRIORITY');
-    setSelectedClass('');
-    setFormError('');
-    setSuccessMsg('');
-  }
-
-  const availableCategories: ServiceCategory[] = selectedRoute
-    ? selectedRoute.available_categories
+  const displayCategories: DisplayCategory[] = selectedRoute
+    ? toDisplayCategories(selectedRoute.available_categories)
     : [];
 
-  const availableClasses: VehicleClass[] = selectedRoute && selectedCategory
+  const availableClasses: VehicleClass[] = selectedRoute && selectedDisplay
     ? selectedRoute.available_classes
     : [];
+
+  function handleRouteChange(id: string): void {
+    setSelectedRouteId(id);
+    setSelectedDisplay('');
+    setSelectedFirstSub('');
+    setSelectedClass('');
+    setFormError('');
+    setSuccessMsg('');
+  }
+
+  function handleDisplayCategoryChange(cat: DisplayCategory): void {
+    setSelectedDisplay(cat);
+    setSelectedFirstSub('');
+    setSelectedClass('');
+    setFormError('');
+    setSuccessMsg('');
+  }
+
+  // Resolve the actual BookingSubCategory from UI selections
+  function resolveSubCategory(): BookingSubCategory | null {
+    if (!selectedDisplay) return null;
+    if (selectedDisplay === 'SHARE_FIRST') {
+      if (!selectedFirstSub) return null;
+      return selectedFirstSub;
+    }
+    return selectedDisplay as BookingSubCategory;
+  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>): void {
     e.preventDefault();
     setFormError('');
     setSuccessMsg('');
 
-    if (!selectedRouteId)  { setFormError('Please select a route.');          return; }
-    if (!selectedCategory) { setFormError('Please select a service type.');    return; }
-    if (!selectedClass && selectedCategory !== 'PRIORITY') {
-      setFormError('Please select a vehicle class.');
+    if (!selectedRouteId)  { setFormError('Please select a Corridor.');          return; }
+    if (!selectedDisplay)  { setFormError('Please select a service type.');       return; }
+    if (selectedDisplay === 'SHARE_FIRST' && !selectedFirstSub) {
+      setFormError('Please select First Class A+ or A−.');
       return;
     }
-    if (!scheduledAt) { setFormError('Please select a departure time.'); return; }
-    if (isPriority && !priorityReason.trim()) {
-      setFormError('Please provide a brief reason for the Priority request.');
-      return;
-    }
+    if (!selectedClass)    { setFormError('Please select a cabin class.');        return; }
+    if (!scheduledAt)      { setFormError('Please select a departure time.');     return; }
 
     const departureDate = new Date(scheduledAt);
-    if (isNaN(departureDate.getTime())) {
-      setFormError('Invalid departure date/time.');
-      return;
-    }
-    if (departureDate < new Date()) {
-      setFormError('Departure time must be in the future.');
-      return;
-    }
+    if (isNaN(departureDate.getTime())) { setFormError('Invalid departure time.'); return; }
+    if (departureDate < new Date())     { setFormError('Departure must be in the future.'); return; }
+    if (!selectedRoute) { setFormError('Route no longer available. Please refresh.'); return; }
 
-    if (!selectedRoute) {
-      setFormError('Selected route is no longer available. Please refresh.');
-      return;
-    }
+    const subCategory = resolveSubCategory();
+    if (!subCategory) { setFormError('Please complete your service selection.'); return; }
 
     startTransition(async () => {
-      // Map category to the 'CHARTER' | 'SHARE' union ProcessBookingInput.category expects
-      const categoryField: 'CHARTER' | 'SHARE' =
-        selectedCategory === 'CHARTER' ? 'CHARTER' : 'SHARE';
-
       const result = await processBooking({
-        // ── Route identity ──────────────────────────────────────────────
         routeId:             selectedRoute.id,
-        // ── Geodetic origin fields (required by ProcessBookingInput) ────
         origin_address:      selectedRoute.origin_label,
         origin_lat:          selectedRoute.origin_lat,
         origin_lng:          selectedRoute.origin_lng,
-        // ── Geodetic destination fields ─────────────────────────────────
         destination_address: selectedRoute.destination_label,
         destination_lat:     selectedRoute.destination_lat,
         destination_lng:     selectedRoute.destination_lng,
-        // ── Service classification ──────────────────────────────────────
-        vehicleClass:        selectedClass || 'BUSINESS_B',
-        serviceCategory:     selectedCategory as ServiceCategory,
-        category:            categoryField,
-        // ── Trip parameters ─────────────────────────────────────────────
+        vehicleClass:        selectedClass as VehicleClass,
+        serviceSubCategory:  subCategory,
         passengerCount,
         scheduled_at:        departureDate.toISOString(),
-        // ── Priority dispatch flags ─────────────────────────────────────
-        is_priority:         isPriority,
+        is_priority:         false,
+        distanceM:           Math.round(selectedRoute.distance_km * 1000),
+        durationSec:         selectedRoute.duration_sec,
       });
 
       if (!result.success) {
         setFormError(result.error ?? 'Booking failed. Please try again.');
         return;
       }
-
       if (result.checkoutUrl) {
         window.location.href = result.checkoutUrl;
         return;
       }
-
       setSuccessMsg(
-        `Booking confirmed! Reference: ${result.bookingId?.slice(0, 8).toUpperCase()}`
+        `Cruise confirmed! Reference: ${result.bookingId?.slice(0, 8).toUpperCase()}`
       );
     });
   }
@@ -171,16 +184,13 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
   return (
     <div className="space-y-8">
 
-      {/* ── Route Selection ───────────────────────────────────────────────── */}
+      {/* ── Corridor (Route) Selection ───────────────────────────────────── */}
       <section className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-4">
         <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
-          Select Route
+          Select Corridor
         </h2>
-
         {routes.length === 0 ? (
-          <p className="text-slate-400 text-sm">
-            No routes are currently available. Please check back shortly.
-          </p>
+          <p className="text-slate-400 text-sm">No corridors currently available.</p>
         ) : (
           <div className="grid gap-3">
             {routes.map((route) => (
@@ -206,22 +216,22 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
         )}
       </section>
 
-      {/* ── Service Category ──────────────────────────────────────────────── */}
+      {/* ── Service Type ─────────────────────────────────────────────────── */}
       {selectedRoute && (
         <section className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
             Service Type
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {availableCategories.map((cat) => {
-              const meta = SERVICE_META[cat];
+            {displayCategories.map((cat) => {
+              const meta = SERVICE_DISPLAY_META[cat];
               return (
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => handleCategoryChange(cat)}
+                  onClick={() => handleDisplayCategoryChange(cat)}
                   className={`rounded-lg border px-3 py-3 text-left transition-all ${
-                    selectedCategory === cat
+                    selectedDisplay === cat
                       ? 'border-amber-500 bg-amber-500/10'
                       : 'border-slate-700 bg-[#131926] hover:border-slate-600'
                   }`}
@@ -236,14 +246,45 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
               );
             })}
           </div>
+
+          {/* Share First sub-options — shown only when SHARE_FIRST selected */}
+          {selectedDisplay === 'SHARE_FIRST' && (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Select First Class Tier
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {(Object.keys(SHARE_FIRST_SUB_META) as Array<'SHARE_FIRST_PLUS' | 'SHARE_FIRST_MINUS'>).map((key) => {
+                  const sub = SHARE_FIRST_SUB_META[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedFirstSub(key)}
+                      className={`rounded-lg border px-3 py-3 text-left transition-all ${
+                        selectedFirstSub === key
+                          ? 'border-amber-500 bg-amber-500/10'
+                          : 'border-slate-700 bg-[#131926] hover:border-slate-600'
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-violet-400 uppercase tracking-wider">
+                        {sub.label}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">{sub.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
-      {/* ── Vehicle Class — hidden for PRIORITY (dispatch-assigned) ──────── */}
-      {selectedRoute && selectedCategory && selectedCategory !== 'PRIORITY' && (
+      {/* ── Cabin Class ──────────────────────────────────────────────────── */}
+      {selectedRoute && selectedDisplay && (selectedDisplay !== 'SHARE_FIRST' || selectedFirstSub) && (
         <section className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
-            Vehicle Class
+            Cabin Class
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {availableClasses.map((cls) => (
@@ -266,52 +307,21 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
         </section>
       )}
 
-      {/* ── Priority Dispatch Context Panel ───────────────────────────────── */}
-      {isPriority && (
-        <section className="rounded-xl border border-red-900/60 bg-red-950/20 p-6 space-y-4">
-          <div className="flex items-start gap-3">
-            <span className="text-red-400 text-lg mt-0.5">⚡</span>
-            <div>
-              <h2 className="text-sm font-bold text-red-400 uppercase tracking-widest">
-                Priority Dispatch
-              </h2>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                Priority is reserved for emergencies, first-responder support, urgent travel
-                needs, and time-critical situations. Available vehicles are limited — HEV fleet
-                only. Fare is by negotiation with assigned dispatcher. Availability restores
-                immediately when a trip completes.
-              </p>
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Reason / Context <span className="text-red-400">*</span>
-            </label>
-            <textarea
-              value={priorityReason}
-              onChange={(e) => setPriorityReason(e.target.value)}
-              placeholder="e.g. Medical emergency — obstetric labour, 38 weeks..."
-              rows={3}
-              className="w-full rounded-lg border border-slate-700 bg-[#131926] px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:border-amber-500 focus:outline-none resize-none"
-            />
-          </div>
-        </section>
-      )}
-
-      {/* ── Booking Confirmation Form ─────────────────────────────────────── */}
-      {selectedRoute && selectedCategory && (selectedClass || isPriority) && (
+      {/* ── Trip Details Form ─────────────────────────────────────────────── */}
+      {selectedRoute && selectedDisplay && selectedClass &&
+       (selectedDisplay !== 'SHARE_FIRST' || selectedFirstSub) && (
         <form
           onSubmit={handleSubmit}
           className="rounded-xl border border-slate-800 bg-[#0f172a]/60 backdrop-blur-sm p-6 space-y-5"
         >
           <h2 className="text-sm font-semibold uppercase tracking-widest text-amber-500">
-            Trip Details
+            Cruise Details
           </h2>
 
           {/* Passenger Count */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Passengers
+              Boarding Count
             </label>
             <div className="flex items-center gap-3">
               <button
@@ -321,12 +331,10 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
               >
                 −
               </button>
-              <span className="text-slate-200 font-semibold w-6 text-center">
-                {passengerCount}
-              </span>
+              <span className="text-slate-200 font-semibold w-6 text-center">{passengerCount}</span>
               <button
                 type="button"
-                onClick={() => setPassengerCount((n) => Math.min(isPriority ? 12 : 6, n + 1))}
+                onClick={() => setPassengerCount((n) => Math.min(6, n + 1))}
                 className="w-8 h-8 rounded-full border border-slate-700 bg-[#131926] text-slate-300 font-bold text-lg hover:border-amber-500 transition-colors"
               >
                 +
@@ -334,10 +342,10 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
             </div>
           </div>
 
-          {/* Departure Date & Time */}
+          {/* Departure */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Departure Date &amp; Time
+              Scheduled Departure
             </label>
             <input
               type="datetime-local"
@@ -348,29 +356,23 @@ export default function RouteSearchShell({ routes, userId }: RouteSearchShellPro
             />
           </div>
 
-          {/* Error */}
           {formError && (
             <p className="text-xs font-medium text-red-400 border border-red-900/40 bg-red-950/20 rounded-lg px-3 py-2">
               {formError}
             </p>
           )}
-
-          {/* Success */}
           {successMsg && (
             <p className="text-xs font-medium text-emerald-400 border border-emerald-900/40 bg-emerald-950/20 rounded-lg px-3 py-2">
               {successMsg}
             </p>
           )}
 
-          {/* Submit */}
           <button
             type="submit"
             disabled={isPending}
             className="w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-bold text-[#090d16] uppercase tracking-widest hover:bg-amber-400 active:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isPending
-              ? isPriority ? 'Dispatching Priority Request…' : 'Processing Booking…'
-              : isPriority ? 'Request Priority Dispatch'    : 'Confirm Booking'}
+            {isPending ? 'Processing Cruise…' : 'Confirm Cruise'}
           </button>
         </form>
       )}

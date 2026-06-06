@@ -3,7 +3,7 @@
  * GLYDN MODULE 3 — Escort Clip Storage & Upload Manager
  */
 
-import { createClient }             from '@supabase/supabase-js';
+import { createClient }                   from '@supabase/supabase-js';
 import type { EscortClip, EscortSession } from './types';
 
 // Module-scoped client — safe for client-side only file
@@ -25,7 +25,48 @@ interface UploadResult {
   error?:  string;
 }
 
-const IDB_CLIP_STORE = 'glydn:escort:queue';
+const IDB_DB_NAME    = 'glydn-escort';
+const IDB_STORE_NAME = 'clip-queue';
+const IDB_KEY        = 'queue';
+const IDB_VERSION    = 1;
+
+// ─── NATIVE INDEXEDDB HELPERS ─────────────────────────────────────────────────
+// Replaces idb-keyval (not installed). Scoped to this module only.
+
+function openEscortDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_DB_NAME, IDB_VERSION);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE_NAME)) {
+        req.result.createObjectStore(IDB_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror   = () => reject(req.error);
+  });
+}
+
+async function idbGet<T>(key: string): Promise<T | undefined> {
+  const db = await openEscortDb();
+  return new Promise((resolve, reject) => {
+    const tx  = db.transaction(IDB_STORE_NAME, 'readonly');
+    const req = tx.objectStore(IDB_STORE_NAME).get(key);
+    req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror   = () => reject(req.error);
+  });
+}
+
+async function idbSet<T>(key: string, value: T): Promise<void> {
+  const db = await openEscortDb();
+  return new Promise((resolve, reject) => {
+    const tx  = db.transaction(IDB_STORE_NAME, 'readwrite');
+    const req = tx.objectStore(IDB_STORE_NAME).put(value, key);
+    req.onsuccess = () => resolve();
+    req.onerror   = () => reject(req.error);
+  });
+}
+
+// ─── ESCORT STORAGE ───────────────────────────────────────────────────────────
 
 export const escortStorage = {
 
@@ -45,17 +86,15 @@ export const escortStorage = {
       rawData,
     );
 
-    const extension  = mediaBlob.type.includes('video') ? 'webm' : 'ogg';
-    // session fields snake_case per EscortSession (FIX 1)
+    const extension   = mediaBlob.type.includes('video') ? 'webm' : 'ogg';
     const storagePath = `escort/${session.user_id}/${session.id}/${clipId}.${clipIndex}.${extension}.enc`;
 
-    // All fields match EscortClip interface exactly (FIX 1)
     const clip: EscortClip = {
       id:               clipId,
       session_id:       session.id,
       user_id:          session.user_id,
       media_type:       mediaBlob.type.includes('video') ? 'video' : 'audio',
-      duration_seconds: 120,   // max clip duration; actual duration set on upload
+      duration_seconds: 120,
       size_bytes:       encryptedData.byteLength,
       storage_path:     storagePath,
       upload_status:    'pending',
@@ -72,10 +111,9 @@ export const escortStorage = {
 
   async enqueueClip(entry: QueuedClip): Promise<void> {
     if (typeof window === 'undefined') return;
-    const { get, set } = await import('idb-keyval');
-    const queue = (await get<QueuedClip[]>(IDB_CLIP_STORE)) ?? [];
+    const queue = (await idbGet<QueuedClip[]>(IDB_KEY)) ?? [];
     queue.push(entry);
-    await set(IDB_CLIP_STORE, queue);
+    await idbSet(IDB_KEY, queue);
   },
 
   async flushSessionUploads(): Promise<UploadResult[]> {
@@ -94,7 +132,6 @@ export const escortStorage = {
 
       if (storageErr) throw storageErr;
 
-      // DB insert uses snake_case column names matching escort_clips table
       const { error: dbErr } = await supabase
         .from('escort_clips')
         .insert({
@@ -120,8 +157,7 @@ export const escortStorage = {
 
   async flushAll(): Promise<UploadResult[]> {
     if (!navigator.onLine || typeof window === 'undefined') return [];
-    const { get, set } = await import('idb-keyval');
-    const queue     = (await get<QueuedClip[]>(IDB_CLIP_STORE)) ?? [];
+    const queue     = (await idbGet<QueuedClip[]>(IDB_KEY)) ?? [];
     const results:   UploadResult[] = [];
     const remaining: QueuedClip[]   = [];
 
@@ -130,11 +166,14 @@ export const escortStorage = {
       results.push(result);
       if (!result.success) remaining.push(entry);
     }
-    await set(IDB_CLIP_STORE, remaining);
+    await idbSet(IDB_KEY, remaining);
     return results;
   },
 
-  async getSignedStreamUrl(storagePath: string, expiresInSeconds = 3600): Promise<string | null> {
+  async getSignedStreamUrl(
+    storagePath:      string,
+    expiresInSeconds: number = 3600,
+  ): Promise<string | null> {
     const { data, error } = await supabase.storage
       .from('escort-clips')
       .createSignedUrl(storagePath, expiresInSeconds, { download: false });
@@ -144,8 +183,7 @@ export const escortStorage = {
 
   async pendingCount(): Promise<number> {
     if (typeof window === 'undefined') return 0;
-    const { get } = await import('idb-keyval');
-    const queue   = await get<QueuedClip[]>(IDB_CLIP_STORE);
+    const queue = await idbGet<QueuedClip[]>(IDB_KEY);
     return queue?.length ?? 0;
   },
 };

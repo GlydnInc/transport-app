@@ -515,7 +515,7 @@ export default function LandingPage() {
             style={{ color: textPrimary }}
             className="text-[38px] xs:text-[44px] lg:text-[62px] font-black tracking-tighter uppercase leading-[1.05]"
           >
-            YOUR JOURNEY,<br />
+            YOUR TRIP,<br />
             <span style={{ color: preciselyColor }}>PRECISELY</span><br />
             ROUTED
             <span
@@ -533,7 +533,7 @@ export default function LandingPage() {
           </h1>
 
           <p style={{ color: secondaryText }} className="text-xs sm:text-sm md:text-base font-medium leading-relaxed max-w-xl">
-            Asset-backed flight-style pre-booking transportation engine. Select deployment corridor target below.
+            PRE-BOOK YOUR LUXURY, TRACK YOUR JOURNEY.
           </p>
         </div>
 

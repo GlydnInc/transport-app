@@ -1,19 +1,19 @@
+// src/app/rider/safety/page.tsx
 "use client";
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from "react";
-import { ShieldCheck, Navigation, AlertTriangle, UserCheck, Siren, CheckCircle2, XCircle, Radio } from "lucide-react";
+import { Siren, Radio } from "lucide-react";
 
 export default function SafetyPage() {
-  const [sosActive, setSosActive] = useState<boolean>(false);
+  const [sosActive, setSosActive] = useState(false);
   const [sosCountdown, setSosCountdown] = useState<number | null>(null);
   const [broadcastStatus, setBroadcastStatus] = useState<string | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval>;
     if (sosCountdown !== null && sosCountdown > 0) {
-      timer = setInterval(() => {
-        setSosCountdown((prev) => (prev !== null ? prev - 1 : null));
-      }, 1000);
+      timer = setInterval(() => setSosCountdown((prev) => (prev !== null ? prev - 1 : null)), 1000);
     } else if (sosCountdown === 0) {
       setSosCountdown(null);
       executeSOSBroadcast();
@@ -24,35 +24,25 @@ export default function SafetyPage() {
   const executeSOSBroadcast = async () => {
     setBroadcastStatus("TRANSMITTING...");
     try {
-      const payload = {
-        userId: 'current-user-id',
-        tripId: 'active-trip-id',
-        coordinates: { lat: 6.5244, lng: 3.3792 }, // Hook to tracking engine later
-        timestamp: new Date().toISOString()
-      };
-      
-      const res = await fetch('/api/safety/sos', {
+      const res = await fetch('/api/safety/sos/notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          userId: 'current-user-id',
+          tripId: 'active-trip-id',
+          coordinates: { lat: 6.5244, lng: 3.3792 },
+          timestamp: new Date().toISOString(),
+        }),
       });
-      
-      if (res.ok) setBroadcastStatus("LIVE LINK TRANSMITTING TO DISPATCH");
-      else throw new Error("API Failure");
-    } catch (err) {
+      setBroadcastStatus(res.ok ? "LIVE LINK TRANSMITTING TO DISPATCH" : "API FAILURE. ENGAGING OFFLINE MESH FALLBACK.");
+    } catch {
       setBroadcastStatus("HTTP FAILED. ENGAGING OFFLINE MESH FALLBACK.");
     }
   };
 
   const handleSOS = () => {
-    if (sosActive) {
-      setSosActive(false);
-      setSosCountdown(null);
-      setBroadcastStatus(null);
-    } else {
-      setSosActive(true);
-      setSosCountdown(3);
-    }
+    if (sosActive) { setSosActive(false); setSosCountdown(null); setBroadcastStatus(null); }
+    else { setSosActive(true); setSosCountdown(3); }
   };
 
   return (
@@ -67,22 +57,12 @@ export default function SafetyPage() {
           <Siren size={15} className="text-red-400" />
           <h2 className="text-slate-200 text-sm font-medium">Emergency SOS Broadcast</h2>
         </div>
-
-        <button
-          onClick={handleSOS}
-          className={`w-full py-4 rounded-xl text-sm font-bold tracking-widest uppercase transition-all duration-300 ${
-            sosActive
-              ? "bg-red-600 border-2 border-red-400 text-slate-100 animate-pulse"
-              : "bg-[#090d16] border-2 border-red-500/30 text-red-400 hover:bg-red-500/10"
-          }`}
-        >
+        <button onClick={handleSOS}
+          className={`w-full py-4 rounded-xl text-sm font-bold tracking-widest uppercase transition-all duration-300 ${sosActive ? "bg-red-600 border-2 border-red-400 text-slate-100 animate-pulse" : "bg-[#090d16] border-2 border-red-500/30 text-red-400 hover:bg-red-500/10"}`}>
           {sosActive
-            ? sosCountdown !== null
-              ? `BROADCASTING IN ${sosCountdown}... TAP TO CANCEL`
-              : "SOS BROADCAST ACTIVE — TAP TO CANCEL"
+            ? sosCountdown !== null ? `BROADCASTING IN ${sosCountdown}... TAP TO CANCEL` : "SOS BROADCAST ACTIVE — TAP TO CANCEL"
             : "⬤  HOLD TO ACTIVATE EMERGENCY SOS"}
         </button>
-
         {broadcastStatus && (
           <div className="mt-4 flex items-center gap-2 text-red-400 text-xs font-mono justify-center bg-red-950/20 p-3 rounded border border-red-900/50">
             <Radio size={12} className="animate-pulse" />

@@ -1,8 +1,9 @@
+// src/app/rider/wallet/page.tsx
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import KoraPayFunding from '@/components/wallet/KoraPayFunding';
-import { BookingRepository } from '@/lib/bookingService';
+import WalletFundingWrapper from '@/components/wallet/WalletFundingWrapper';
 import {
   Wallet,
   ArrowDownLeft,
@@ -13,50 +14,88 @@ import {
   XCircle,
   AlertTriangle,
 } from 'lucide-react';
-import type { Tables } from '@/types/supabase';
 
-type Transaction = Tables<'transactions'>;
+// ─── LOCAL TRANSACTION TYPE ───────────────────────────────────────────────────
+// Matches the transactions table as written by processBooking.ts.
+// Columns confirmed: id, user_id, amount_kobo, type, status, reference,
+// created_at. `note` is optional metadata.
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+type TransactionType =
+  | 'TOP_UP'
+  | 'BOOKING_PAYMENT'
+  | 'BOOKING_REFUND'
+  | 'BOOKING_RELEASE'
+  | 'LOYALTY_CREDIT'
+  | 'DEBIT'
+  | 'CREDIT';
+
+type TransactionStatus =
+  | 'PENDING'
+  | 'ESCROW'
+  | 'SETTLED'
+  | 'REFUNDED'
+  | 'FAILED';
+
+interface TransactionRow {
+  id:         string;
+  created_at: string;
+  type:       TransactionType;
+  status:     TransactionStatus;
+  amount_kobo: number;
+  reference:  string;
+  note?:      string | null;
+}
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
 
 function formatKobo(kobo: number): string {
   return (kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 });
 }
 
-function TxTypeBadge({ type }: { type: Transaction['type'] }) {
-  const credit = ['TOP_UP', 'BOOKING_REFUND', 'LOYALTY_CREDIT', 'BOOKING_RELEASE'];
-  const isCredit = credit.includes(type);
+// ─── TX TYPE BADGE ────────────────────────────────────────────────────────────
+
+function TxTypeBadge({ type }: { type: TransactionType }): JSX.Element {
+  const CREDIT_TYPES: TransactionType[] = [
+    'TOP_UP', 'BOOKING_REFUND', 'LOYALTY_CREDIT', 'BOOKING_RELEASE', 'CREDIT',
+  ];
+  const isCredit = CREDIT_TYPES.includes(type);
   return (
     <span
       className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest ${
         isCredit
           ? 'border-green-600/40 bg-green-900/20 text-green-400'
-          : 'border-red-600/40 bg-red-900/20 text-red-400'
+          : 'border-red-600/40   bg-red-900/20   text-red-400'
       }`}
     >
       {isCredit
         ? <ArrowDownLeft className="h-2.5 w-2.5" />
-        : <ArrowUpRight className="h-2.5 w-2.5" />
+        : <ArrowUpRight  className="h-2.5 w-2.5" />
       }
       {type.replace(/_/g, ' ')}
     </span>
   );
 }
 
-function TxStatusIcon({ status }: { status: Transaction['status'] }) {
-  const map: Record<Transaction['status'], React.ReactNode> = {
-    PENDING:  <Clock className="h-3.5 w-3.5 text-yellow-400" />,
-    ESCROW:   <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />,
-    SETTLED:  <CheckCircle className="h-3.5 w-3.5 text-green-400" />,
+// ─── TX STATUS ICON ───────────────────────────────────────────────────────────
+
+function TxStatusIcon({ status }: { status: TransactionStatus }): JSX.Element {
+  const map: Record<TransactionStatus, React.ReactNode> = {
+    PENDING:  <Clock         className="h-3.5 w-3.5 text-yellow-400" />,
+    ESCROW:   <ShieldCheck   className="h-3.5 w-3.5 text-blue-400"   />,
+    SETTLED:  <CheckCircle   className="h-3.5 w-3.5 text-green-400"  />,
     REFUNDED: <ArrowDownLeft className="h-3.5 w-3.5 text-indigo-400" />,
-    FAILED:   <XCircle className="h-3.5 w-3.5 text-red-400" />,
+    FAILED:   <XCircle       className="h-3.5 w-3.5 text-red-400"    />,
   };
   return <>{map[status] ?? <AlertTriangle className="h-3.5 w-3.5 text-neutral-400" />}</>;
 }
 
-function TransactionRow({ tx }: { tx: Transaction }) {
-  const credit = ['TOP_UP', 'BOOKING_REFUND', 'LOYALTY_CREDIT', 'BOOKING_RELEASE'];
-  const isCredit = credit.includes(tx.type);
+// ─── TRANSACTION ROW ──────────────────────────────────────────────────────────
+
+function TransactionRow({ tx }: { tx: TransactionRow }): JSX.Element {
+  const CREDIT_TYPES: TransactionType[] = [
+    'TOP_UP', 'BOOKING_REFUND', 'LOYALTY_CREDIT', 'BOOKING_RELEASE', 'CREDIT',
+  ];
+  const isCredit = CREDIT_TYPES.includes(tx.type);
   const date = new Date(tx.created_at).toLocaleDateString('en-NG', {
     day: '2-digit', month: 'short', year: 'numeric',
   });
@@ -69,26 +108,28 @@ function TransactionRow({ tx }: { tx: Transaction }) {
           <TxTypeBadge type={tx.type} />
           <p className="mt-0.5 font-mono text-[10px] text-neutral-500">{date}</p>
           {tx.note && (
-            <p className="font-mono text-[10px] text-neutral-600 max-w-[180px] truncate">{tx.note}</p>
+            <p className="font-mono text-[10px] text-neutral-600 max-w-[180px] truncate">
+              {tx.note}
+            </p>
           )}
         </div>
       </div>
       <span className={`font-mono text-sm font-black ${isCredit ? 'text-green-400' : 'text-red-400'}`}>
-        {isCredit ? '+' : '-'}₦{formatKobo(tx.amount)}
+        {isCredit ? '+' : '−'}₦{formatKobo(tx.amount_kobo)}
       </span>
     </div>
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// ─── PAGE ─────────────────────────────────────────────────────────────────────
 
 export default async function RiderWalletPage() {
   const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect('/auth/login');
+  if (!user) redirect('/login');
 
-  // Fetch wallet balance from `wallets` table (not in typed schema → cast as any)
+  // Fetch wallet balance
   const { data: walletRow } = await (supabase as any)
     .from('wallets')
     .select('balance_kobo, escrow_kobo, currency_code')
@@ -99,19 +140,15 @@ export default async function RiderWalletPage() {
   const escrowKobo  = (walletRow?.escrow_kobo  as number | null) ?? 0;
   const currency    = (walletRow?.currency_code as string | null) ?? 'NGN';
 
-  // Fetch last 20 transactions from typed `transactions` table
-  const { data: txRows } = await supabase
+  // Fetch last 20 transactions
+  const { data: txRows } = await (supabase as any)
     .from('transactions')
-    .select('*')
-    .eq('profile_id', user.id)
+    .select('id, created_at, type, status, amount_kobo, reference, note')
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(20);
 
-  const transactions = (txRows ?? []) as Transaction[];
-
-  // BookingRepository instance for KoraPayFunding (server-side instantiation not required;
-  // KoraPayFunding is a client component — pass repo-compatible props via serialisable data)
-  // We pass userId only; KoraPayFunding instantiates its own repo client-side.
+  const transactions = (txRows ?? []) as TransactionRow[];
 
   return (
     <main className="min-h-screen bg-[#050810] px-4 py-8">
@@ -166,8 +203,7 @@ export default async function RiderWalletPage() {
           </div>
         </div>
 
-        {/* KoraPay Funding Widget */}
-        {/* KoraPayFunding requires BookingRepository — wire with a client wrapper */}
+        {/* Funding Widget */}
         <WalletFundingWrapper userId={user.id} />
 
         {/* Transaction History */}
@@ -185,19 +221,14 @@ export default async function RiderWalletPage() {
             </div>
           ) : (
             <div className="rounded-xl border border-neutral-800 bg-[#090d16] px-5 py-1 shadow-lg">
-              {transactions.map(tx => (
+              {transactions.map((tx) => (
                 <TransactionRow key={tx.id} tx={tx} />
               ))}
             </div>
           )}
         </section>
+
       </div>
     </main>
   );
 }
-
-// ─── Client Wrapper (avoids passing non-serialisable repo to Server Component) ─
-
-// This thin client component creates its own BookingRepository instance
-// so the Server Component (RiderWalletPage) stays serialisation-safe.
-import WalletFundingWrapper from '@/components/wallet/WalletFundingWrapper';

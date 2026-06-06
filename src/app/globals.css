@@ -1,56 +1,52 @@
-@import 'maplibre-gl/dist/maplibre-gl.css';
+/* src/app/globals.css */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-  }
+/* ── GLYDN Design System — Dark Mode (default, class="dark" on <html>) ──── */
+:root {
+  --background:         #090d16;
+  --foreground:         #cbd5e1;   /* slate-300 — NEVER pure white */
+  --border:             #1e293b;   /* slate-800 */
+  --primary:            #f59e0b;   /* amber-500 */
+  --primary-foreground: #090d16;   /* obsidian on amber */
+  --muted:              #0f172a;   /* obsidian-900 */
+  --muted-foreground:   #64748b;   /* slate-500 */
+  --accent:             #1e293b;   /* slate-800 */
+  --accent-foreground:  #e2e8f0;   /* slate-200 */
+
+  /* Geist fonts loaded by Next.js font system */
+  --font-geist-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-inter: 'Inter', ui-sans-serif, system-ui;
+}
+
+/* ── Force dark everywhere — no light mode bleed ─────────────────────────── */
+html {
+  color-scheme: dark;
 }
 
 body {
-  background-color: #030712; /* Fallback for bg-glydn-obsidian-950 */
-  color: #f8fafc;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-inter);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom premium scrollbar styling */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #030712;
-}
-::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+/* ── Scrollbar — obsidian style ──────────────────────────────────────────── */
+::-webkit-scrollbar               { width: 6px; height: 6px; }
+::-webkit-scrollbar-track         { background: #090d16; }
+::-webkit-scrollbar-thumb         { background: #1e293b; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover   { background: #334155; }
+
+/* ── Focus ring — amber brand ────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
 }
 
-/* Force Footer structural sections into horizontal columns on mobile viewports */
-@media (max-width: 767px) {
-  footer .grid, 
-  .footer-grid,
-  footer [class*="grid-cols"] {
-    display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 2rem !important;
-  }
-  
-  footer .grid > div,
-  .footer-grid > div {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: flex-start !important;
-  }
-
-  footer .grid > div:first-child,
-  .footer-grid > div:first-child {
-    grid-column: span 3 / span 3 !important;
-  }
+/* ── Selection ───────────────────────────────────────────────────────────── */
+::selection {
+  background-color: #f59e0b33;
+  color: #f59e0b;
 }

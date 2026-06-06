@@ -1,12 +1,12 @@
 /**
- * GLYDN Pricing Engine v2.6 — Production Master Specification
- * Location Target: Lagos Metropolitan Area, Nigeria (UTC+1)
- * All monetary calculations run in integer KOBO using BigInt arithmetic.
- * Strictly zero floating-point execution steps on monetary volumes.
+ * GLYDN Pricing Engine v2.7
+ * Lagos Metropolitan Area, Nigeria (UTC+1)
+ * All monetary calculations in integer KOBO via BigInt.
+ * Zero floating-point on monetary volumes.
  */
 
-// ─── TYPE DEFINITIONS & OPERATIONAL ENUMS ─────────────────────────────────────
-
+// ─── VEHICLE CLASS ─────────────────────────────────────────────────────────────
+// Transit Bus is an Economy B variant — no separate enum entry required.
 export type VehicleClass =
   | 'ECONOMY_B'
   | 'ECONOMY_A'
@@ -16,7 +16,9 @@ export type VehicleClass =
   | 'FIRST_A_PLUS'
   | 'PREMIUM';
 
-export type ServiceCategory =
+// ─── SERVICE MODE (fare computation axis) ─────────────────────────────────────
+// Distinct from BookingSubCategory (DB storage axis) in processBooking.ts.
+export type ServiceMode =
   | 'SHARE'
   | 'CHARTER'
   | 'EXPRESS'
@@ -46,7 +48,7 @@ export type HolidayWindow =
 
 export interface Pipeline11StepInput {
   routeClass:           VehicleClass;
-  serviceCategory:      ServiceCategory;
+  serviceMode:          ServiceMode;
   baseFareKobo:         number;
   proximityBps:         number;
   holidayBps:           number;
@@ -57,7 +59,7 @@ export interface Pipeline11StepInput {
 
 export interface PricingInput {
   vehicleClass:                   VehicleClass;
-  serviceCategory:                ServiceCategory;
+  serviceMode:                    ServiceMode;
   distanceKm:                     number;
   estimatedDurationMin?:          number;
   durationSec?:                   number;
@@ -73,7 +75,6 @@ export interface PricingInput {
   hasManualOverride?:             boolean;
   isCustomStateHoliday?:          boolean;
   isDynamicNationalHoliday?:      boolean;
-  // PRIORITY-specific: fare is negotiation-agreed; bypass computed fare when set
   negotiatedFareKobo?:            number;
 }
 
@@ -119,13 +120,13 @@ export interface PipelineResult {
 }
 
 export interface SplitBreakdown {
-  appFeeKobo:       number;
-  maintenanceKobo:  number;
-  energyCostKobo:   number;
-  netDriverKobo:    number;
+  appFeeKobo:      number;
+  maintenanceKobo: number;
+  energyCostKobo:  number;
+  netDriverKobo:   number;
 }
 
-// ─── FIXED-POINT INT MATH HELPERS ─────────────────────────────────────────────
+// ─── FIXED-POINT INT MATH ─────────────────────────────────────────────────────
 
 function mulBps(kobo: number | bigint, bps: number | bigint): bigint {
   return (BigInt(kobo) * BigInt(bps)) / 10000n;
@@ -143,16 +144,15 @@ export function pctBigInt(value: bigint, percentage: bigint): bigint {
   return (value * percentage) / 100n;
 }
 
-// ─── STATUTORY INFRASTRUCTURE FIXED SURCHARGES ────────────────────────────────
+// ─── STATUTORY FIXED SURCHARGES ───────────────────────────────────────────────
 
 const RIF_LEVY_KOBO   = 2000;
 const UNION_LEVY_KOBO = 5000;
 
 const BOOKING_FEE_NUMERATOR   = 5n;
 const BOOKING_FEE_DENOMINATOR = 100n;
-
-const VAT_NUMERATOR   = 75n;
-const VAT_DENOMINATOR = 1000n;
+const VAT_NUMERATOR           = 75n;
+const VAT_DENOMINATOR         = 1000n;
 
 interface RateTriple {
   baseFare: number;
@@ -160,23 +160,21 @@ interface RateTriple {
   perMin:   number;
 }
 
-// PRIORITY rate matrix entries use null — fare is resolved via negotiation RPC, not formula.
-// The null sentinel tells computeFare() to use negotiatedFareKobo from input.
-export const RATE_MATRIX: Record<VehicleClass, Record<ServiceCategory, RateTriple | null>> = {
+export const RATE_MATRIX: Record<VehicleClass, Record<ServiceMode, RateTriple | null>> = {
   ECONOMY_B: {
-    SHARE:     { baseFare: 120000, perKm: 8000,   perMin: 1500 },
+    SHARE:     { baseFare: 120000, perKm: 8000,  perMin: 1500 },
     CHARTER:   null,
-    EXPRESS:   { baseFare: 150000, perKm: 10000,  perMin: 2000 },
+    EXPRESS:   { baseFare: 150000, perKm: 10000, perMin: 2000 },
     EXECUTIVE: null,
-    TRAVEL:    { baseFare: 250000, perKm: 15000,  perMin: 2500 },
-    PRIORITY:  null, // HEV-only; negotiated at dispatch
+    TRAVEL:    { baseFare: 250000, perKm: 15000, perMin: 2500 },
+    PRIORITY:  null,
   },
   ECONOMY_A: {
-    SHARE:     { baseFare: 140000, perKm: 9000,   perMin: 1600 },
+    SHARE:     { baseFare: 140000, perKm: 9000,  perMin: 1600 },
     CHARTER:   null,
-    EXPRESS:   { baseFare: 180000, perKm: 11000,  perMin: 2100 },
-    EXECUTIVE: null,
-    TRAVEL:    { baseFare: 290000, perKm: 17000,  perMin: 2700 },
+    EXPRESS:   { baseFare: 180000, perKm: 11000, perMin: 2100 },
+    EXECUTIVE: { baseFare: 200000, perKm: 12000, perMin: 2200 },
+    TRAVEL:    { baseFare: 290000, perKm: 17000, perMin: 2700 },
     PRIORITY:  null,
   },
   BUSINESS_B: {
@@ -196,11 +194,11 @@ export const RATE_MATRIX: Record<VehicleClass, Record<ServiceCategory, RateTripl
     PRIORITY:  null,
   },
   FIRST_A_MINUS: {
-    SHARE:     null,
-    CHARTER:   { baseFare: 2500000, perKm: 75000,  perMin: 10000 },
-    EXPRESS:   null,
-    EXECUTIVE: { baseFare: 750000,  perKm: 35000,  perMin: 5500 },
-    TRAVEL:    { baseFare: 850000,  perKm: 40000,  perMin: 6500 },
+    SHARE:     { baseFare: 350000,  perKm: 18000, perMin: 3000 },
+    CHARTER:   { baseFare: 2500000, perKm: 75000, perMin: 10000 },
+    EXPRESS:   { baseFare: 380000,  perKm: 20000, perMin: 3200 },
+    EXECUTIVE: { baseFare: 750000,  perKm: 35000, perMin: 5500 },
+    TRAVEL:    { baseFare: 850000,  perKm: 40000, perMin: 6500 },
     PRIORITY:  null,
   },
   FIRST_A_PLUS: {
@@ -221,9 +219,7 @@ export const RATE_MATRIX: Record<VehicleClass, Record<ServiceCategory, RateTripl
   },
 };
 
-// ─── PRICING CONFIG MATRIX (mirrors RATE_MATRIX structure) ────────────────────
-
-export const PRICING_CONFIG_MATRIX: Record<VehicleClass, Record<ServiceCategory, PricingConfig | null>> = {
+export const PRICING_CONFIG_MATRIX: Record<VehicleClass, Record<ServiceMode, PricingConfig | null>> = {
   ECONOMY_B: {
     SHARE:     { baseFareKobo: 120000, allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2500, offPeakTrafficRateKoboPerMin: 2500 },
     CHARTER:   null,
@@ -236,30 +232,30 @@ export const PRICING_CONFIG_MATRIX: Record<VehicleClass, Record<ServiceCategory,
     SHARE:     { baseFareKobo: 140000, allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2500, offPeakTrafficRateKoboPerMin: 2500 },
     CHARTER:   null,
     EXPRESS:   { baseFareKobo: 180000, allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2500, offPeakTrafficRateKoboPerMin: 2500 },
-    EXECUTIVE: null,
+    EXECUTIVE: { baseFareKobo: 200000, allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2500, offPeakTrafficRateKoboPerMin: 2500 },
     TRAVEL:    { baseFareKobo: 290000, allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2500, offPeakTrafficRateKoboPerMin: 2500 },
     PRIORITY:  null,
   },
   BUSINESS_B: {
-    SHARE:     { baseFareKobo: 220000,  allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
+    SHARE:     { baseFareKobo: 220000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     CHARTER:   { baseFareKobo: 1200000, allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
-    EXPRESS:   { baseFareKobo: 260000,  allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
+    EXPRESS:   { baseFareKobo: 260000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     EXECUTIVE: { baseFareKobo: 400000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     TRAVEL:    { baseFareKobo: 450000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     PRIORITY:  null,
   },
   BUSINESS_A: {
-    SHARE:     { baseFareKobo: 260000,  allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
+    SHARE:     { baseFareKobo: 260000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     CHARTER:   { baseFareKobo: 1500000, allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
-    EXPRESS:   { baseFareKobo: 310000,  allowsSurge: true,  minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
+    EXPRESS:   { baseFareKobo: 310000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     EXECUTIVE: { baseFareKobo: 480000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     TRAVEL:    { baseFareKobo: 520000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     PRIORITY:  null,
   },
   FIRST_A_MINUS: {
-    SHARE:     null,
+    SHARE:     { baseFareKobo: 350000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     CHARTER:   { baseFareKobo: 2500000, allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
-    EXPRESS:   null,
+    EXPRESS:   { baseFareKobo: 380000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     EXECUTIVE: { baseFareKobo: 750000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     TRAVEL:    { baseFareKobo: 850000,  allowsSurge: false, minSpeedThresholdKmh: 30, peakTrafficRateKoboPerMin: 2750, offPeakTrafficRateKoboPerMin: 2500 },
     PRIORITY:  null,
@@ -282,7 +278,7 @@ export const PRICING_CONFIG_MATRIX: Record<VehicleClass, Record<ServiceCategory,
   },
 };
 
-// ─── UTILITIES & STANDARD REGIONAL FORMATTERS ─────────────────────────────────
+// ─── UTILITIES ────────────────────────────────────────────────────────────────
 
 export function formatKoboAsNaira(kobo: number | bigint): string {
   const koboNum   = Number(kobo);
@@ -292,17 +288,68 @@ export function formatKoboAsNaira(kobo: number | bigint): string {
   return `₦${naira.toLocaleString()}.${pad}${remainder}`;
 }
 
-export function isCompatible(vehicleClass: VehicleClass, serviceCategory: ServiceCategory): boolean {
-  // PRIORITY is always compatible with all vehicle classes (negotiated fare)
-  if (serviceCategory === 'PRIORITY') return true;
-  return !!RATE_MATRIX[vehicleClass][serviceCategory];
+export function isCompatible(vehicleClass: VehicleClass, serviceMode: ServiceMode): boolean {
+  if (serviceMode === 'PRIORITY') return true;
+  return !!RATE_MATRIX[vehicleClass][serviceMode];
 }
 
-// ─── CORE HIGH-PRECISION SURGE ENGINE ─────────────────────────────────────────
+// ─── SURGE ELIGIBILITY GUARD ──────────────────────────────────────────────────
+// Surge applies ONLY to: Economy A/B × SHARE or EXPRESS
+// Surge MONTHS: Jan(0), Feb(1), Jun(5), Jul(6), Nov(10), Dec(11)
+// Surge DATES: weekends, public holidays, late pre-booking windows
 
-export function calculateDynamicSurgeBps(departureAt: Date, bookingAt: Date): { bps: number; tier: SurgeTier } {
-  const timeToDepartMs = departureAt.getTime() - bookingAt.getTime();
-  const hoursToDepart  = timeToDepartMs / 3600000;
+const SURGE_ELIGIBLE_CLASSES  = new Set<VehicleClass>(['ECONOMY_A', 'ECONOMY_B']);
+const SURGE_ELIGIBLE_MODES    = new Set<ServiceMode>(['SHARE', 'EXPRESS']);
+const SURGE_ELIGIBLE_MONTHS   = new Set([0, 1, 5, 6, 10, 11]);
+
+function isNigerianPublicHoliday(d: Date): boolean {
+  const m = d.getMonth();
+  const day = d.getDate();
+  return (
+    (m === 0  && day === 1)  ||
+    (m === 3  && day === 18) ||
+    (m === 4  && day === 1)  ||
+    (m === 5  && day === 12) ||
+    (m === 9  && day === 1)  ||
+    (m === 11 && day === 25) ||
+    (m === 11 && day === 26)
+  );
+}
+
+export function isSurgeEligible(
+  vehicleClass: VehicleClass,
+  serviceMode:  ServiceMode,
+  departureAt:  Date,
+  bookingAt:    Date,
+): boolean {
+  if (!SURGE_ELIGIBLE_CLASSES.has(vehicleClass)) return false;
+  if (!SURGE_ELIGIBLE_MODES.has(serviceMode))    return false;
+
+  const month   = departureAt.getMonth();
+  const dow     = departureAt.getDay(); // 0=Sun, 6=Sat
+  const isWeekend  = dow === 0 || dow === 6;
+  const isHoliday  = isNigerianPublicHoliday(departureAt);
+  const isSurgeMonth = SURGE_ELIGIBLE_MONTHS.has(month);
+
+  if (!isSurgeMonth && !isWeekend && !isHoliday) return false;
+
+  // Late pre-booking windows (seat-availability dependent):
+  // Window A: 7 days (168h) down to 25h before departure
+  // Window B: 24h down to 1h before departure
+  const hoursToDepart = (departureAt.getTime() - bookingAt.getTime()) / 3600000;
+  const inWindowA = hoursToDepart >= 25  && hoursToDepart <= 168;
+  const inWindowB = hoursToDepart >= 1   && hoursToDepart <= 24;
+
+  return isWeekend || isHoliday || isSurgeMonth || inWindowA || inWindowB;
+}
+
+// ─── SURGE ENGINE ─────────────────────────────────────────────────────────────
+
+export function calculateDynamicSurgeBps(
+  departureAt: Date,
+  bookingAt:   Date,
+): { bps: number; tier: SurgeTier } {
+  const hoursToDepart = (departureAt.getTime() - bookingAt.getTime()) / 3600000;
 
   if (hoursToDepart < 1.0) {
     return { bps: 10000, tier: 'NONE' };
@@ -312,45 +359,40 @@ export function calculateDynamicSurgeBps(departureAt: Date, bookingAt: Date): { 
     const elapsedCompoundingHours = 24.0 - hoursToDepart;
     let baseMultiplier = 2.0;
     for (let i = 0; i < Math.floor(elapsedCompoundingHours); i++) {
-      baseMultiplier = baseMultiplier * 1.045;
+      baseMultiplier *= 1.045;
     }
     return { bps: Math.floor(baseMultiplier * 10000), tier: 'HOURLY_COMPOUND' };
   }
 
   if (hoursToDepart > 24.0 && hoursToDepart <= 168.0) {
-    const daysToDeparture    = hoursToDepart / 24.0;
+    const daysToDeparture     = hoursToDepart / 24.0;
     const wholeDaysUnderSeven = Math.floor(7.0 - daysToDeparture);
-    const addedSurgeBps      = wholeDaysUnderSeven * 1500;
-    return { bps: 10000 + addedSurgeBps, tier: '7_DAY_ROLLING' };
+    return { bps: 10000 + wholeDaysUnderSeven * 1500, tier: '7_DAY_ROLLING' };
   }
 
   return { bps: 10000, tier: 'NONE' };
 }
 
-// ─── STATEFUL TELEMETRY LIVE TRAFFIC SURCHARGE TRACKER ────────────────────────
+// ─── TRAFFIC SURCHARGE TRACKER ────────────────────────────────────────────────
 
 export class TrafficSurchargeTracker {
-  private totalAccrued:              bigint  = 0n;
-  private currentLowSpeedSequenceMs: number  = 0;
-  private insideLowSpeedWindow:      boolean = false;
-  private lastTimestampMs:           number | null = null;
-  private normalizationTimerMs:      number  = 0;
+  private totalAccrued:              bigint       = 0n;
+  private currentLowSpeedSequenceMs: number       = 0;
+  private insideLowSpeedWindow:      boolean      = false;
+  private lastTimestampMs:           number|null  = null;
+  private normalizationTimerMs:      number       = 0;
 
   constructor(private config: PricingConfig) {}
 
-  public update(speedKmh: number, timestampMs: number, scheduledAt: Date): void {
-    if (this.lastTimestampMs === null) {
-      this.lastTimestampMs = timestampMs;
-      return;
-    }
+  public update(speedKmh: number, timestampMs: number, _scheduledAt: Date): void {
+    if (this.lastTimestampMs === null) { this.lastTimestampMs = timestampMs; return; }
 
     const elapsedMs = timestampMs - this.lastTimestampMs;
     this.lastTimestampMs = timestampMs;
     if (elapsedMs <= 0) return;
 
-    const timeDate  = new Date(timestampMs);
-    const hours     = timeDate.getUTCHours() + 1;
-    const isPeak    = (hours >= 6.5 && hours <= 10) || (hours >= 16 && hours <= 21);
+    const hours = new Date(timestampMs).getUTCHours() + 1; // UTC+1 Lagos
+    const isPeak = (hours >= 6.5 && hours <= 10) || (hours >= 16 && hours <= 21);
     const ratePerMin = isPeak
       ? this.config.peakTrafficRateKoboPerMin
       : this.config.offPeakTrafficRateKoboPerMin;
@@ -358,10 +400,10 @@ export class TrafficSurchargeTracker {
     if (speedKmh < this.config.minSpeedThresholdKmh) {
       this.normalizationTimerMs = 0;
       this.currentLowSpeedSequenceMs += elapsedMs;
-
       if (this.insideLowSpeedWindow) {
         this.totalAccrued += (BigInt(elapsedMs) * BigInt(ratePerMin)) / 60000n;
       } else if (this.currentLowSpeedSequenceMs >= 300000) {
+        // 5-min trigger crossed
         this.insideLowSpeedWindow = true;
         const remainderMs = this.currentLowSpeedSequenceMs - 300000;
         this.totalAccrued += (BigInt(remainderMs) * BigInt(ratePerMin)) / 60000n;
@@ -370,6 +412,7 @@ export class TrafficSurchargeTracker {
       if (this.insideLowSpeedWindow) {
         this.normalizationTimerMs += elapsedMs;
         if (this.normalizationTimerMs >= 30000) {
+          // 30s heartbeat cleared — exit stationary window
           this.insideLowSpeedWindow      = false;
           this.currentLowSpeedSequenceMs = 0;
           this.normalizationTimerMs      = 0;
@@ -382,224 +425,146 @@ export class TrafficSurchargeTracker {
     }
   }
 
-  public totalAccruedKobo(): bigint {
-    return this.totalAccrued;
-  }
+  public totalAccruedKobo(): bigint { return this.totalAccrued; }
 }
 
-// ─── COMPREHENSIVE PRODUCTION FARE PIPELINE ───────────────────────────────────
+// ─── FARE PIPELINE ────────────────────────────────────────────────────────────
 
 export function computeFare(input: PricingInput): FareBreakdown {
-  // PRIORITY service: fare is fully negotiated — bypass computed pipeline
-  if (input.serviceCategory === 'PRIORITY') {
+  if (input.serviceMode === 'PRIORITY') {
     if (!input.negotiatedFareKobo || input.negotiatedFareKobo <= 0) {
-      throw new Error('PRIORITY_FARE_MISSING: negotiatedFareKobo must be set for PRIORITY service.');
+      throw new Error('PRIORITY_FARE_MISSING: negotiatedFareKobo required for PRIORITY.');
     }
-    const grandTotalKobo = input.negotiatedFareKobo;
+    const g = input.negotiatedFareKobo;
     return {
-      baseFareKobo:           grandTotalKobo,
-      distanceFareKobo:       0,
-      rawSubtotalKobo:        grandTotalKobo,
-      surgeTierApplied:       'NONE',
-      holidayWindowApplied:   'NONE',
-      effectiveMultiplierBps: 10000,
-      surgeAdjustedKobo:      grandTotalKobo,
-      trafficSurchargeKobo:   0,
-      preTaxSubtotalKobo:     grandTotalKobo,
-      bookingFeeKobo:         0,
-      vatKobo:                0,
-      rifLevyKobo:            0,
-      unionLevyKobo:          0,
-      grandTotalKobo,
-      grandTotalFormatted:    formatKoboAsNaira(grandTotalKobo),
-      isNegotiatedFare:       true,
+      baseFareKobo: g, distanceFareKobo: 0, rawSubtotalKobo: g,
+      surgeTierApplied: 'NONE', holidayWindowApplied: 'NONE',
+      effectiveMultiplierBps: 10000, surgeAdjustedKobo: g,
+      trafficSurchargeKobo: 0, preTaxSubtotalKobo: g,
+      bookingFeeKobo: 0, vatKobo: 0, rifLevyKobo: 0, unionLevyKobo: 0,
+      grandTotalKobo: g, grandTotalFormatted: formatKoboAsNaira(g),
+      isNegotiatedFare: true,
     };
   }
 
-  const rate = RATE_MATRIX[input.vehicleClass][input.serviceCategory];
+  const rate = RATE_MATRIX[input.vehicleClass][input.serviceMode];
   if (!rate) {
     throw new Error(
-      `INVALID_OPERATIONAL_COMBINATION: ${input.vehicleClass} not compatible with ${input.serviceCategory}`
+      `INVALID_COMBINATION: ${input.vehicleClass} × ${input.serviceMode}`
     );
   }
 
-  // Resolve duration in minutes — accepts either estimatedDurationMin or durationSec
-  const resolvedDurationMin: number = (() => {
-    if (typeof input.estimatedDurationMin === 'number') return input.estimatedDurationMin;
-    if (typeof input.durationSec === 'number') return Math.floor(input.durationSec / 60);
-    return 0;
-  })();
+  const resolvedDurationMin: number =
+    typeof input.estimatedDurationMin === 'number' ? input.estimatedDurationMin :
+    typeof input.durationSec          === 'number' ? Math.floor(input.durationSec / 60) : 0;
 
   const baseFareKobo     = rate.baseFare;
   const distanceFareKobo = rate.perKm * input.distanceKm;
   const timeFareKobo     = rate.perMin * resolvedDurationMin;
   const rawSubtotalKobo  = baseFareKobo + distanceFareKobo + timeFareKobo;
 
-  // Early Bird Window
-  const hoursToDepartureForEarlyBird = (input.departureAt.getTime() - input.bookingAt.getTime()) / 3600000;
-  let earlyBirdDiscountBps = 0;
-  if (hoursToDepartureForEarlyBird >= 672) {
-    earlyBirdDiscountBps = 1000;
-  } else if (hoursToDepartureForEarlyBird >= 336) {
-    earlyBirdDiscountBps = 500;
-  }
+  // Early bird
+  const hoursToDeparture = (input.departureAt.getTime() - input.bookingAt.getTime()) / 3600000;
+  const earlyBirdBps = hoursToDeparture >= 672 ? 1000 : hoursToDeparture >= 336 ? 500 : 0;
 
-  // Surge Matrix
+  // Surge — only when eligible
   let effectiveMultiplierBps = 10000;
   let surgeTierApplied: SurgeTier = 'NONE';
 
-  if (input.subscriptionSurgeImmunityDays && input.subscriptionSurgeImmunityDays > 0) {
-    surgeTierApplied       = 'NONE';
-    effectiveMultiplierBps = 10000;
-  } else {
-    const surgeCalculation = calculateDynamicSurgeBps(input.departureAt, input.bookingAt);
-    effectiveMultiplierBps = surgeCalculation.bps;
-    surgeTierApplied       = surgeCalculation.tier;
+  const surgeAllowed = isSurgeEligible(
+    input.vehicleClass, input.serviceMode, input.departureAt, input.bookingAt
+  );
+
+  if (surgeAllowed && !(input.subscriptionSurgeImmunityDays && input.subscriptionSurgeImmunityDays > 0)) {
+    const s = calculateDynamicSurgeBps(input.departureAt, input.bookingAt);
+    effectiveMultiplierBps = s.bps;
+    surgeTierApplied       = s.tier;
   }
 
   let surgeAdjustedKobo = Number(mulBps(rawSubtotalKobo, effectiveMultiplierBps));
 
-  if (earlyBirdDiscountBps > 0) {
-    const discount = Number(mulBps(surgeAdjustedKobo, earlyBirdDiscountBps));
-    surgeAdjustedKobo = surgeAdjustedKobo - discount;
+  if (earlyBirdBps > 0) {
+    surgeAdjustedKobo -= Number(mulBps(surgeAdjustedKobo, earlyBirdBps));
   }
 
-  // Holiday Matrix
+  // Holiday uplift
   let holidayWindowApplied: HolidayWindow = 'NONE';
-  const month = input.departureAt.getMonth();
-  const day   = input.departureAt.getDate();
-
   if (input.isDynamicNationalHoliday) {
     surgeAdjustedKobo    = Number(mulBps(surgeAdjustedKobo, 12500));
     holidayWindowApplied = 'NATIONAL_PUBLIC_HOLIDAY';
   } else if (input.isCustomStateHoliday) {
     surgeAdjustedKobo    = Number(mulBps(surgeAdjustedKobo, 11000));
     holidayWindowApplied = 'LAGOS_STATE_HOLIDAY';
-  } else {
-    // Fixed public holidays (Nigeria): Jan 1, Apr 18, May 1, Jun 12, Oct 1, Dec 25, Dec 26
-    const isFixedHoliday =
-      (month === 0  && day === 1)  ||
-      (month === 3  && day === 18) ||
-      (month === 4  && day === 1)  ||
-      (month === 5  && day === 12) ||
-      (month === 9  && day === 1)  ||
-      (month === 11 && day === 25) ||
-      (month === 11 && day === 26);
-    if (isFixedHoliday) {
-      surgeAdjustedKobo    = Number(mulBps(surgeAdjustedKobo, 12500));
-      holidayWindowApplied = 'NATIONAL_PUBLIC_HOLIDAY';
-    }
+  } else if (isNigerianPublicHoliday(input.departureAt)) {
+    surgeAdjustedKobo    = Number(mulBps(surgeAdjustedKobo, 12500));
+    holidayWindowApplied = 'NATIONAL_PUBLIC_HOLIDAY';
   }
 
-  // Traffic surcharge pass-through
   const trafficSurchargeKobo = input.trafficSurchargeKobo ?? 0;
+  const preTaxSubtotalKobo   = surgeAdjustedKobo + trafficSurchargeKobo;
 
-  const preTaxSubtotalKobo = surgeAdjustedKobo + trafficSurchargeKobo;
-
-  // Statutory charges
   const bookingFeeKobo = Number(pct(preTaxSubtotalKobo, BOOKING_FEE_NUMERATOR, BOOKING_FEE_DENOMINATOR));
   const vatKobo        = Number(pct(bookingFeeKobo, VAT_NUMERATOR, VAT_DENOMINATOR));
   const rifLevyKobo    = RIF_LEVY_KOBO;
   const unionLevyKobo  = UNION_LEVY_KOBO;
-
-  const grandTotalKobo =
-    preTaxSubtotalKobo + bookingFeeKobo + vatKobo + rifLevyKobo + unionLevyKobo;
+  const grandTotalKobo = preTaxSubtotalKobo + bookingFeeKobo + vatKobo + rifLevyKobo + unionLevyKobo;
 
   return {
-    baseFareKobo,
-    distanceFareKobo,
-    rawSubtotalKobo,
-    surgeTierApplied,
-    holidayWindowApplied,
-    effectiveMultiplierBps,
-    surgeAdjustedKobo,
-    trafficSurchargeKobo,
-    preTaxSubtotalKobo,
-    bookingFeeKobo,
-    vatKobo,
-    rifLevyKobo,
-    unionLevyKobo,
-    grandTotalKobo,
-    grandTotalFormatted: formatKoboAsNaira(grandTotalKobo),
+    baseFareKobo, distanceFareKobo, rawSubtotalKobo,
+    surgeTierApplied, holidayWindowApplied, effectiveMultiplierBps,
+    surgeAdjustedKobo, trafficSurchargeKobo, preTaxSubtotalKobo,
+    bookingFeeKobo, vatKobo, rifLevyKobo, unionLevyKobo,
+    grandTotalKobo, grandTotalFormatted: formatKoboAsNaira(grandTotalKobo),
     isNegotiatedFare: false,
   };
 }
 
-// ─── SURCHARGE DEFICIT MITIGATION ENGINE ──────────────────────────────────────
-// This engine resolves the scenario where post-trip traffic surcharge exceeds
-// the rider's ₦1,000 minimum balance reserve, creating a ledger deficit.
+// ─── DEFICIT MITIGATION ───────────────────────────────────────────────────────
 
-export const MINIMUM_WALLET_RESERVE_KOBO = 100000; // ₦1,000 in kobo
+export const MINIMUM_WALLET_RESERVE_KOBO = 100000;
 
 export interface SurchargeDeficitResult {
-  deficitKobo:         number;
-  recoveryPlanCode:    'DEFERRED_INSTALLMENT' | 'PARTIAL_CREDIT_LOCK' | 'GRACE_SETTLED' | 'NO_DEFICIT';
-  installmentKobo:     number; // per-trip deduction until cleared
-  gracePeriodDays:     number;
-  blockNextBooking:    boolean; // true only when deficit exceeds 3× minimum reserve
-  message:             string;
+  deficitKobo:      number;
+  recoveryPlanCode: 'DEFERRED_INSTALLMENT' | 'PARTIAL_CREDIT_LOCK' | 'GRACE_SETTLED' | 'NO_DEFICIT';
+  installmentKobo:  number;
+  gracePeriodDays:  number;
+  blockNextBooking: boolean;
+  message:          string;
 }
 
-/**
- * Evaluates a post-trip surcharge deficit and returns a balanced recovery plan.
- * Design principle: never block a rider with a small deficit; recover gracefully
- * over subsequent trips so GLYDN retains the customer relationship.
- */
 export function evaluateSurchargeDeficit(
   walletBalanceKobo: number,
   surchargeKobo:     number,
 ): SurchargeDeficitResult {
-  // Wallet must hold minimum reserve after surcharge is applied
   const projectedBalance = walletBalanceKobo - surchargeKobo;
 
   if (projectedBalance >= 0) {
-    // No deficit — balance covers surcharge fully
-    return {
-      deficitKobo:      0,
-      recoveryPlanCode: 'NO_DEFICIT',
-      installmentKobo:  0,
-      gracePeriodDays:  0,
-      blockNextBooking: false,
-      message:          'Surcharge settled in full.',
-    };
+    return { deficitKobo: 0, recoveryPlanCode: 'NO_DEFICIT', installmentKobo: 0, gracePeriodDays: 0, blockNextBooking: false, message: 'Surcharge settled in full.' };
   }
 
-  // Deficit = how much the wallet falls short after deducting surcharge
   const deficitKobo = Math.abs(projectedBalance);
 
-  // Tier 1: Small deficit (≤ ₦2,000) — silent grace; recover on next top-up
   if (deficitKobo <= 200000) {
     return {
-      deficitKobo,
-      recoveryPlanCode: 'GRACE_SETTLED',
-      installmentKobo:  deficitKobo, // recover in one shot on next top-up
-      gracePeriodDays:  7,
-      blockNextBooking: false,
-      message: `A small surcharge balance of ${formatKoboAsNaira(deficitKobo)} has been noted. It will be recovered automatically on your next wallet top-up.`,
+      deficitKobo, recoveryPlanCode: 'GRACE_SETTLED', installmentKobo: deficitKobo,
+      gracePeriodDays: 7, blockNextBooking: false,
+      message: `A small surcharge balance of ${formatKoboAsNaira(deficitKobo)} will be recovered on your next wallet top-up.`,
     };
   }
 
-  // Tier 2: Moderate deficit (₦2,001–₦10,000) — spread over 3 trips at 40% per trip
   if (deficitKobo <= 1000000) {
     const installmentKobo = Math.ceil((deficitKobo * 40) / 100);
     return {
-      deficitKobo,
-      recoveryPlanCode: 'DEFERRED_INSTALLMENT',
-      installmentKobo,
-      gracePeriodDays:  14,
-      blockNextBooking: false,
-      message: `A surcharge balance of ${formatKoboAsNaira(deficitKobo)} will be recovered in instalments of ${formatKoboAsNaira(installmentKobo)} over your next trips.`,
+      deficitKobo, recoveryPlanCode: 'DEFERRED_INSTALLMENT', installmentKobo,
+      gracePeriodDays: 14, blockNextBooking: false,
+      message: `A surcharge balance of ${formatKoboAsNaira(deficitKobo)} will be recovered in instalments of ${formatKoboAsNaira(installmentKobo)} over your next Cruises.`,
     };
   }
 
-  // Tier 3: Large deficit (> ₦10,000) — partial credit lock; rider must top-up deficit before next booking
-  const blockThreshold = MINIMUM_WALLET_RESERVE_KOBO * 3; // ₦3,000
+  const blockThreshold = MINIMUM_WALLET_RESERVE_KOBO * 3;
   return {
-    deficitKobo,
-    recoveryPlanCode: 'PARTIAL_CREDIT_LOCK',
-    installmentKobo:  deficitKobo, // full amount required upfront
-    gracePeriodDays:  3,
-    blockNextBooking: deficitKobo > blockThreshold,
+    deficitKobo, recoveryPlanCode: 'PARTIAL_CREDIT_LOCK', installmentKobo: deficitKobo,
+    gracePeriodDays: 3, blockNextBooking: deficitKobo > blockThreshold,
     message: `Your wallet has a surcharge balance of ${formatKoboAsNaira(deficitKobo)}. Please top up to continue booking.`,
   };
 }

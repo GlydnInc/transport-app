@@ -1,25 +1,35 @@
+// src/app/rider/profile/page.tsx
 "use client";
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from "react";
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs";
-import { Fingerprint, CheckCircle2, ShieldCheck, User } from "lucide-react";
+import { createBrowserClient } from "@supabase/ssr";
+import { Fingerprint, CheckCircle2 } from "lucide-react";
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const supabase = createClientComponentClient();
 
   useEffect(() => {
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+
     async function fetchIdentity() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data } = await supabase.from('rider_profiles').select('*').eq('id', user.id).single();
+        const { data } = await (supabase as any)
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .single();
         setProfile(data);
       }
       setLoading(false);
     }
     fetchIdentity();
-  }, [supabase]);
+  }, []);
 
   return (
     <div className="space-y-6 bg-[#090d16] min-h-screen p-4 sm:p-6 text-slate-200">
@@ -51,9 +61,7 @@ export default function ProfilePage() {
                   </span>
                 )}
               </div>
-              <p className="text-sm font-medium text-slate-200">
-                {profile?.full_name || "Unknown Identity"}
-              </p>
+              <p className="text-sm font-medium text-slate-200">{profile?.full_name || profile?.display_name || "Unknown Identity"}</p>
               <p className="text-xs text-slate-500 font-mono">NIN: {profile?.nin_token || "Unregistered"}</p>
             </div>
             <div className="text-right text-xs font-mono text-slate-500 border-t sm:border-t-0 sm:border-l border-slate-800 pt-3 sm:pt-0 sm:pl-4">
