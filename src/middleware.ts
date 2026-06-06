@@ -3,7 +3,6 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient }             from '@supabase/ssr';
 
 // ─── Role hierarchy ───────────────────────────────────────────────────────────
-// Numeric weight — higher = more authority.
 const ROLE_WEIGHT: Record<string, number> = {
   super: 100,
   lead:  70,
@@ -18,14 +17,10 @@ function weight(role: string | null | undefined): number {
 }
 
 // ─── Panel access matrix ──────────────────────────────────────────────────────
-// Returns true if the role is permitted to access the given panel.
 function canAccessPanel(role: string | null | undefined, panel: 'admin' | 'crm'): boolean {
   if (!role) return false;
-  // Super and Lead access both panels
   if (role === 'super' || role === 'lead') return true;
-  // Admin accesses /admin panel only (unless dual-access granted — handled by layout)
   if (role === 'admin') return panel === 'admin';
-  // staff is scoped at layout level — middleware only checks authenticated
   if (role === 'staff') return true;
   return false;
 }
@@ -53,7 +48,6 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   const { pathname }       = request.nextUrl;
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
   const redirect = (path: string) =>
     NextResponse.redirect(new URL(path, request.url));
 
@@ -78,12 +72,12 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith('/bookings') ||
       pathname.startsWith('/account')  ||
       pathname.startsWith('/clique')
-    ) return redirect('/(auth)/login');
+    // FIX: was '/(auth)/login' — Next.js strips route groups from URLs
+    ) return redirect('/login');
     return supabaseResponse;
   }
 
   // ── Role-based panel guards ───────────────────────────────────────────────
-  // Fetch role only for protected panel routes to avoid overhead on public paths
   if (pathname.startsWith('/admin') || pathname.startsWith('/crm')) {
     const { data: profile } = await (supabase as any)
       .from('profiles')
@@ -95,14 +89,12 @@ export async function middleware(request: NextRequest) {
     const panelAccess = profile?.panel_access ?? [];
 
     if (pathname.startsWith('/admin')) {
-      // Must have admin-panel access
       const allowed = canAccessPanel(role, 'admin') ||
                       panelAccess.includes('admin');
       if (!allowed) return redirect('/unauthorized');
     }
 
     if (pathname.startsWith('/crm')) {
-      // Must have crm-panel access
       const allowed = role === 'super' ||
                       role === 'lead'  ||
                       panelAccess.includes('crm');
