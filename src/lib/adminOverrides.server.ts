@@ -1,36 +1,43 @@
-/**
- * src/lib/adminOverrides.server.ts
- *
- * FIX: The original code imported `AdminOverrides` as a named type from
- * '@/lib/pricingEngine'. That type is NOT exported by pricingEngine.
- * pricingEngine only exports the const `DEFAULT_OVERRIDES`.
- *
- * Solution: derive `AdminOverrides` locally using `typeof DEFAULT_OVERRIDES`.
- * This is structurally equivalent and will always stay in sync with any
- * changes to DEFAULT_OVERRIDES without requiring a separate type export.
- */
+// src/lib/adminOverrides.server.ts
+import { createClient } from '@/lib/supabase/server';
 
-import { createClient }    from '@/lib/supabase/server';
-import { DEFAULT_OVERRIDES } from '@/lib/pricingEngine';
+// ─── Default override shape ───────────────────────────────────────────────────
+// Defined here — not in pricingEngine (pricing engine has no admin concept).
+// All values are the safe production defaults; DB row merges on top.
 
-// Derived locally — NOT imported from pricingEngine (pricingEngine does not export this type)
+export const DEFAULT_OVERRIDES = {
+  surgeMultiplierCapBps:    25000,   // max 2.5× surge
+  peakTrafficRateKoboPerMin: 2500,
+  rifLevyKobo:              2000,
+  unionLevyKobo:            5000,
+  bookingFeeBps:            500,     // 5%
+  vatBps:                   75,      // 0.75% of booking fee
+  minimumWalletReserveKobo: 100000,
+  priorityEscrowPct:        25,      // 25% installment for PRIORITY bookings
+  deficitGraceWindowDays:   7,
+  deficitInstallmentCapKobo: 1000000,
+  blockOnDeficitAboveKobo:  300000,
+} as const;
+
 export type AdminOverrides = typeof DEFAULT_OVERRIDES;
+
+// ─── Fetcher ──────────────────────────────────────────────────────────────────
 
 export async function getAdminOverrides(): Promise<AdminOverrides> {
   try {
     const supabase = await createClient();
 
-    // admin_overrides is not in the generated schema → cast to avoid 'never' table error
+    // admin_overrides not in generated schema — cast to bypass type guard
     const { data } = await (supabase as any)
       .from('admin_overrides')
       .select('*')
       .eq('id', 'singleton')
       .single();
 
-    // Merge DB row on top of defaults; unknown keys are ignored by the spread
+    // DB row merged over defaults; unknown keys ignored by spread
     return { ...DEFAULT_OVERRIDES, ...(data ?? {}) } as AdminOverrides;
   } catch {
-    // Network or DB fault → fall back to static defaults to keep pricing operational
+    // Network or DB fault — fall back to static defaults; pricing stays operational
     return DEFAULT_OVERRIDES;
   }
 }

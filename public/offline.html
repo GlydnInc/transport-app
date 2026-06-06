@@ -1,0 +1,125 @@
+// public/offline.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090d16" />
+  <title>GLYDN — You're Offline</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background-color: #090d16;
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+    }
+
+    .wordmark {
+      font-size: 1.5rem;
+      font-weight: 900;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: #f1f5f9;
+      margin-bottom: 0.25rem;
+    }
+
+    .sub {
+      font-size: 0.625rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: #f59e0b;
+      margin-bottom: 2.5rem;
+    }
+
+    .icon {
+      font-size: 3rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .panel {
+      border: 1px solid rgba(239, 68, 68, 0.2);
+      background: rgba(127, 29, 29, 0.08);
+      border-radius: 1rem;
+      padding: 2rem 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #f1f5f9;
+      margin-bottom: 0.75rem;
+    }
+
+    .body {
+      font-size: 0.7rem;
+      color: #94a3b8;
+      line-height: 1.7;
+    }
+
+    .retry-btn {
+      display: block;
+      width: 100%;
+      padding: 0.875rem;
+      background-color: #f59e0b;
+      color: #090d16;
+      font-family: inherit;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+
+    .retry-btn:hover { background-color: #fbbf24; }
+    .retry-btn:active { background-color: #d97706; }
+
+    .note {
+      margin-top: 1.5rem;
+      font-size: 0.625rem;
+      color: #475569;
+      letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <p class="wordmark">GLYDN</p>
+    <p class="sub">Connection Lost</p>
+
+    <div class="icon">📡</div>
+
+    <div class="panel">
+      <p class="title">You Are Offline</p>
+      <p class="body">
+        Your device is not connected to the internet.
+        Check your network connection and try again.
+        Your last session data has been preserved locally.
+      </p>
+    </div>
+
+    <button class="retry-btn" onclick="window.location.reload()">
+      Retry Connection
+    </button>
+
+    <p class="note">GLYDN Urban Transport Platform · glydn.live</p>
+  </div>
+</body>
+</html>

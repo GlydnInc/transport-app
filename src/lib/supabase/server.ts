@@ -4,12 +4,13 @@
 
 import { createServerClient } from '@supabase/ssr';
 import { cookies }            from 'next/headers';
-import type { Database }      from '@/types/supabase';
 
+// @/types/supabase does not exist in this project — client is untyped.
+// All table access uses (supabase as any) at call sites.
 export async function createClient() {
   const cookieStore = await cookies();
 
-  return createServerClient<Database>(
+  return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
@@ -23,7 +24,7 @@ export async function createClient() {
               cookieStore.set(name, value, options)
             );
           } catch {
-            // setAll called from a Server Component — safe to ignore,
+            // setAll called from a Server Component — safe to ignore;
             // middleware handles session refresh.
           }
         },

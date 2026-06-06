@@ -25,38 +25,39 @@ interface InstinctSignals {
 }
 
 export interface EscortEngineState {
-  status:        EscortEngineStatus;
-  currentMode:   EscortRecordingMode | null;
-  activeSession: EscortSession | null;
-  isMuted:       boolean;
+  status:         EscortEngineStatus;
+  currentMode:    EscortRecordingMode | null;
+  activeSession:  EscortSession | null;
+  isMuted:        boolean;
   isCamStreamCut: boolean;
-  activeFlags:   string[];
+  activeFlags:    string[];
 }
 
 export class EscortEngine {
-  private mediaRecorder:  MediaRecorder | null = null;
-  private stream:         MediaStream | null = null;
-  private state:          EscortEngineState;
-  private listeners:      Set<(s: EscortEngineState) => void> = new Set();
+  private mediaRecorder:   MediaRecorder | null  = null;
+  private stream:          MediaStream | null     = null;
+  private state:           EscortEngineState;
+  private listeners:       Set<(s: EscortEngineState) => void> = new Set();
 
-  private audioCtx:       AudioContext | null = null;
-  private analyser:       AnalyserNode | null = null;
-  private dataBuffer:     Float32Array = new Float32Array(0);
-  private lastFrequencies: Float32Array = new Float32Array(0);
+  private audioCtx:        AudioContext | null    = null;
+  private analyser:        AnalyserNode | null    = null;
+  // Fix: explicit ArrayBuffer to satisfy getFloatFrequencyData signature
+  private dataBuffer:      Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(0));
+  private lastFrequencies: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(0));
 
-  private chunkIndex:  number = 0;
-  private currentKey:  CryptoKey | null = null;
-  private config:      EscortPreferences | null = null;
-  private userId:      string | null = null;
+  private chunkIndex: number      = 0;
+  private currentKey: CryptoKey | null = null;
+  private config:     EscortPreferences | null = null;
+  private userId:     string | null = null;
 
   constructor() {
     this.state = {
-      status:        'idle',
-      currentMode:   null,
-      activeSession: null,
-      isMuted:       false,
+      status:         'idle',
+      currentMode:    null,
+      activeSession:  null,
+      isMuted:        false,
       isCamStreamCut: false,
-      activeFlags:   [],
+      activeFlags:    [],
     };
   }
 
@@ -78,15 +79,14 @@ export class EscortEngine {
   }
 
   public async startSession(
-    userId: string,
-    tripId: string | null,
+    userId:           string,
+    tripId:           string | null,
     manualSessionId?: string,
   ): Promise<EscortSession> {
     if (this.state.status !== 'armed' || !this.config) {
       throw new Error('Engine must be armed before lifecycle activation.');
     }
 
-    // snake_case access aligns with EscortPreferences interface (FIX 1)
     const modeToExecute = this.config.preferred_mode === 'instinct'
       ? 'audio'
       : this.config.preferred_mode;
@@ -94,7 +94,6 @@ export class EscortEngine {
     this.currentKey = await deriveEncryptionKey(userId);
     this.chunkIndex = 0;
 
-    // All fields snake_case to match EscortSession interface (FIX 1)
     const session: EscortSession = {
       id:            manualSessionId ?? crypto.randomUUID(),
       user_id:       userId,
@@ -125,6 +124,7 @@ export class EscortEngine {
     const mimeType = this.stream.getVideoTracks().length > 0
       ? getSupportedVideoMime()
       : getSupportedAudioMime();
+
     this.mediaRecorder = new MediaRecorder(this.stream, { mimeType });
 
     this.mediaRecorder.ondataavailable = async (e) => {
@@ -139,7 +139,6 @@ export class EscortEngine {
       }
     };
 
-    // max_clip_duration_sec snake_case (FIX 1)
     this.mediaRecorder.start(this.config.max_clip_duration_sec * 1000);
 
     this.setState({
@@ -188,12 +187,14 @@ export class EscortEngine {
 
   private setupAudioAnalysis(stream: MediaStream): void {
     try {
-      this.audioCtx   = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const source    = this.audioCtx.createMediaStreamSource(stream);
-      this.analyser   = this.audioCtx.createAnalyser();
+      this.audioCtx        = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const source         = this.audioCtx.createMediaStreamSource(stream);
+      this.analyser        = this.audioCtx.createAnalyser();
       this.analyser.fftSize = FFT_SIZE;
-      this.dataBuffer      = new Float32Array(this.analyser.frequencyBinCount);
-      this.lastFrequencies = new Float32Array(this.analyser.frequencyBinCount);
+      const binCount       = this.analyser.frequencyBinCount;
+      // Explicit ArrayBuffer ensures Float32Array<ArrayBuffer> — satisfies getFloatFrequencyData
+      this.dataBuffer      = new Float32Array(new ArrayBuffer(binCount * 4));
+      this.lastFrequencies = new Float32Array(new ArrayBuffer(binCount * 4));
       source.connect(this.analyser);
     } catch { /* stream interface edge isolation */ }
   }
@@ -208,7 +209,9 @@ export class EscortEngine {
       const anomalies = this.evaluateInstinctHeuristics(signals);
 
       if (anomalies.length > 0) {
-        this.setState({ activeFlags: Array.from(new Set([...this.state.activeFlags, ...anomalies])) });
+        this.setState({
+          activeFlags: Array.from(new Set([...this.state.activeFlags, ...anomalies])),
+        });
 
         if (
           anomalies.includes('potential_impact_event') &&
@@ -248,7 +251,6 @@ export class EscortEngine {
 
   private evaluateInstinctHeuristics(signals: InstinctSignals): string[] {
     const flags: string[] = [];
-    // instinct_sensitivity snake_case (FIX 1)
     const sens     = this.config?.instinct_sensitivity ?? 'medium';
     const rmsLimit = sens === 'high'
       ? MOTION_RMS_THRESHOLD * 0.7
@@ -276,7 +278,6 @@ export class EscortEngine {
         if (videoTrack && this.stream) {
           this.stream.addTrack(videoTrack);
           if (this.state.activeSession) {
-            // Direct mutation safe here — immutable copy emitted via setState after
             (this.state.activeSession as EscortSession).resolved_mode = 'video';
           }
           this.setState({ currentMode: 'video' });
