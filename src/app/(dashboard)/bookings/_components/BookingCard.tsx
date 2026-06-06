@@ -1,13 +1,39 @@
+// src/app/(dashboard)/bookings/_components/BookingCard.tsx
 'use client';
 
 import { useState } from 'react';
-import { cancelBooking } from '@/lib/booking-engine';
-import type { BookingRecord, BookingStatus } from '@/lib/booking-engine';
+import { cancelBooking } from '@/app/actions/processBooking';
+
+// ─── LOCAL TYPES ──────────────────────────────────────────────────────────────
+// BookingRecord and BookingStatus previously imported from deleted @/lib/booking-engine.
+
+export type BookingStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'IN_PROGRESS'
+  | 'DISPUTED';
+
+export interface BookingRecord {
+  id:                 string;
+  created_at:         string;
+  booking_status:     BookingStatus;
+  payment_status:     string;
+  seat_class:         string;
+  trip_type:          string;
+  luggage_tier:       string;
+  passenger_count:    number;
+  fare_kobo:          number;
+  payment_reference?: string;
+}
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
 
 function formatNaira(kobo: number): string {
   return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
+    style:                 'currency',
+    currency:              'NGN',
     minimumFractionDigits: 2,
   }).format(kobo / 100);
 }
@@ -15,40 +41,45 @@ function formatNaira(kobo: number): string {
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-NG', {
     weekday: 'short',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+    year:    'numeric',
+    month:   'short',
+    day:     'numeric',
   });
 }
 
+// ─── STYLE MAPS (dark panel — slate text only) ────────────────────────────────
+
 const STATUS_PILL: Record<BookingStatus, string> = {
-  PENDING:   'bg-yellow-100 text-yellow-800 border-yellow-200',
-  CONFIRMED: 'bg-green-100  text-green-800  border-green-200',
-  CANCELLED: 'bg-red-100    text-red-800    border-red-200',
-  COMPLETED: 'bg-blue-100   text-blue-800   border-blue-200',
-  REFUNDED:  'bg-gray-100   text-gray-800   border-gray-200',
+  PENDING:     'bg-yellow-900/30 text-yellow-400 border-yellow-800',
+  CONFIRMED:   'bg-green-900/30  text-green-400  border-green-800',
+  CANCELLED:   'bg-red-900/30    text-red-400    border-red-800',
+  COMPLETED:   'bg-blue-900/30   text-blue-400   border-blue-800',
+  IN_PROGRESS: 'bg-amber-900/30  text-amber-400  border-amber-800',
+  DISPUTED:    'bg-orange-900/30 text-orange-400 border-orange-800',
 };
 
 const CANCELLABLE: BookingStatus[] = ['PENDING', 'CONFIRMED'];
 
+// ─── COMPONENT ────────────────────────────────────────────────────────────────
+
 export default function BookingCard({
   booking,
-  userId,
   onCancelled,
 }: {
-  booking: BookingRecord;
-  userId: string;
+  booking:     BookingRecord;
+  userId:      string;        // retained in props for upstream compatibility
   onCancelled: (id: string) => void;
-}) {
-  const [cancelling, setCancelling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+}): JSX.Element {
+  const [cancelling,   setCancelling]   = useState<boolean>(false);
+  const [error,        setError]        = useState<string | null>(null);
+  const [confirmOpen,  setConfirmOpen]  = useState<boolean>(false);
 
-  async function handleCancel() {
+  async function handleCancel(): Promise<void> {
     setCancelling(true);
     setError(null);
 
-    const result = await cancelBooking(booking.id, userId);
+    // cancelBooking in processBooking.ts takes (bookingId) only — no userId arg
+    const result = await cancelBooking(booking.id);
 
     if (!result.success) {
       setError(result.error ?? 'Cancellation failed.');
@@ -65,88 +96,88 @@ export default function BookingCard({
   const canCancel = CANCELLABLE.includes(booking.booking_status);
 
   return (
-    <li className="rounded-md border border-border bg-card px-4 py-4 space-y-3">
+    <li className="rounded-xl border border-slate-800 bg-[#0f172a]/60 px-4 py-4 space-y-3 list-none">
+
       {/* Header row */}
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">
-            Booking #{booking.id.slice(0, 8).toUpperCase()}
+          <p className="text-sm font-semibold text-slate-200">
+            Cruise #{booking.id.slice(0, 8).toUpperCase()}
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {formatDate(booking.created_at)}
           </p>
         </div>
         <span
           className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
-            STATUS_PILL[booking.booking_status]
+            STATUS_PILL[booking.booking_status] ?? 'bg-slate-800/40 text-slate-400 border-slate-700'
           }`}
         >
           {booking.booking_status}
         </span>
       </div>
 
-      {/* Trip meta */}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span>Class: <strong className="text-foreground">{booking.seat_class}</strong></span>
-        <span>Type: <strong className="text-foreground">{booking.trip_type.replace('_', ' ')}</strong></span>
-        <span>Luggage: <strong className="text-foreground">{booking.luggage_tier}</strong></span>
-        <span>
-          Passengers: <strong className="text-foreground">{booking.passenger_count}</strong>
-        </span>
+      {/* Cruise meta */}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-500">
+        <span>Cabin: <strong className="text-slate-200">{booking.seat_class}</strong></span>
+        <span>Service: <strong className="text-slate-200">{booking.trip_type.replace(/_/g, ' ')}</strong></span>
+        <span>Luggage: <strong className="text-slate-200">{booking.luggage_tier}</strong></span>
+        <span>Boarding: <strong className="text-slate-200">{booking.passenger_count}</strong></span>
       </div>
 
       {/* Fare */}
-      <div className="flex items-center justify-between border-t border-border pt-3">
-        <span className="text-xs text-muted-foreground">Total</span>
-        <span className="text-sm font-bold">
+      <div className="flex items-center justify-between border-t border-slate-800 pt-3">
+        <span className="text-xs text-slate-500">Total</span>
+        <span className="text-sm font-bold text-slate-200">
           {formatNaira(booking.fare_kobo)}
         </span>
       </div>
 
       {/* Payment reference */}
       {booking.payment_reference && (
-        <p className="text-xs text-muted-foreground">
-          Ref: <span className="font-mono">{booking.payment_reference}</span>
+        <p className="text-xs text-slate-500">
+          Ref: <span className="font-mono text-slate-400">{booking.payment_reference}</span>
         </p>
       )}
 
       {/* Error */}
       {error && (
-        <p className="text-xs text-destructive border border-destructive/30 bg-destructive/10 rounded px-2 py-1">
+        <p className="text-xs text-red-400 border border-red-900/40 bg-red-950/20 rounded-lg px-3 py-2">
           {error}
         </p>
       )}
 
-      {/* Cancel flow */}
+      {/* Cancel — first prompt */}
       {canCancel && !confirmOpen && (
         <button
           type="button"
           onClick={() => setConfirmOpen(true)}
-          className="w-full rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
+          className="w-full rounded-lg border border-red-900/40 px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-950/20 transition-colors"
         >
-          Cancel Booking
+          Cancel Cruise
         </button>
       )}
 
+      {/* Cancel — confirmation */}
       {canCancel && confirmOpen && (
         <div className="space-y-2">
-          <p className="text-xs text-muted-foreground text-center">
-            Are you sure? This action cannot be undone.
+          <p className="text-xs text-slate-400 text-center">
+            Are you sure? This cannot be undone.
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setConfirmOpen(false)}
               disabled={cancelling}
-              className="flex-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent transition-colors disabled:opacity-50"
+              className="flex-1 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
-              Keep Booking
+              Keep Cruise
             </button>
             <button
               type="button"
               onClick={handleCancel}
               disabled={cancelling}
-              className="flex-1 rounded-md bg-destructive px-3 py-1.5 text-xs font-semibold text-white hover:bg-destructive/90 transition-colors disabled:opacity-50"
+              className="flex-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-red-500 transition-colors disabled:opacity-50"
             >
               {cancelling ? 'Cancelling…' : 'Yes, Cancel'}
             </button>
@@ -154,16 +185,16 @@ export default function BookingCard({
         </div>
       )}
 
-      {/* Retry payment for failed/unpaid */}
-      {booking.booking_status === 'PENDING' &&
-        booking.payment_status === 'FAILED' && (
-          <a
-            href={`/bookings/new`}
-            className="block w-full text-center rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            Retry Payment
-          </a>
-        )}
+      {/* Retry payment */}
+      {booking.booking_status === 'PENDING' && booking.payment_status === 'FAILED' && (
+        <a
+          href="/rider/booking"
+          className="block w-full text-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#090D16] hover:bg-amber-400 transition-colors"
+        >
+          Retry Payment
+        </a>
+      )}
+
     </li>
   );
 }
