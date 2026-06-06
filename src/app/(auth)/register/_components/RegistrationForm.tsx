@@ -243,7 +243,7 @@ export default function RegistrationForm() {
 
         {/* Terms */}
         <p className="mt-8 font-mono text-[10px] text-slate-700 text-center leading-relaxed">
-          By registering you agree to GLYDN's{' '}
+          By registering you agree to GLYDN&apos;s{' '}
           <a href="/privacy" className="text-slate-500 hover:text-slate-400 underline underline-offset-2">Privacy Policy</a>
           {' '}and{' '}
           <a href="/terms" className="text-slate-500 hover:text-slate-400 underline underline-offset-2">Terms of Service</a>.
