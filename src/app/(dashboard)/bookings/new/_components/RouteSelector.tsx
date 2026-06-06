@@ -1,9 +1,20 @@
+// src/app/(dashboard)/bookings/new/_components/RouteSelector.tsx
 'use client';
 
-import type { RouteRecord } from '@/lib/booking-engine';
+// Local RouteRecord matching the fields this component actually uses.
+// This is the (dashboard)/bookings/new/ legacy flow — separate from
+// rider/booking → RouteSearchShell which uses a different shape.
+interface RouteRecord {
+  id:                    string;
+  origin:                string;
+  destination:           string;
+  distance_km:           number;
+  estimated_duration_min: number;
+  available_seats:       number;
+}
 
 interface RouteSelectorProps {
-  routes: RouteRecord[];
+  routes:   RouteRecord[];
   onSelect: (route: RouteRecord) => void;
 }
 
@@ -11,11 +22,12 @@ export default function RouteSelector({ routes, onSelect }: RouteSelectorProps) 
   return (
     <div className="space-y-3">
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-        Available Routes ({routes.length})
+        Available Corridors ({routes.length})
       </p>
+
       {routes.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-500">
-          No operational routes matching selection criteria.
+          No operational corridors matching selection criteria.
         </div>
       ) : (
         <div className="grid gap-2">
@@ -28,10 +40,12 @@ export default function RouteSelector({ routes, onSelect }: RouteSelectorProps) 
             >
               <div>
                 <p className="text-sm font-medium text-slate-200">
-                  {route.origin} → {route.destination}
+                  {route.origin}
+                  <span className="text-slate-500 mx-1">→</span>
+                  {route.destination}
                 </p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Distance: {route.distance_km}km • Duration: {route.estimated_duration_min}m
+                  {route.distance_km} km · ~{route.estimated_duration_min} min
                 </p>
               </div>
               <div className="text-right">
