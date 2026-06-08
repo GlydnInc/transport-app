@@ -1,52 +1,69 @@
-/* src/app/globals.css */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ── GLYDN Design System — Dark Mode (default, class="dark" on <html>) ──── */
+/* ── GLYDN Design System ─────────────────────────────────────────────────── */
 :root {
-  --background:         #090d16;
-  --foreground:         #cbd5e1;   /* slate-300 — NEVER pure white */
+  /* Canvas / Surface / Card */
+  --canvas:             #030712;
+  --surface:            #0E1527;
+  --card:               #091120;
+
+  /* Text — NEVER pure white in dark panels */
+  --foreground:         #cbd5e1;   /* slate-300 */
+  --foreground-muted:   #64748b;   /* slate-500 */
+  --foreground-sub:     #475569;   /* slate-600 */
+
+  /* Borders */
   --border:             #1e293b;   /* slate-800 */
-  --primary:            #f59e0b;   /* amber-500 */
-  --primary-foreground: #090d16;   /* obsidian on amber */
-  --muted:              #0f172a;   /* obsidian-900 */
-  --muted-foreground:   #64748b;   /* slate-500 */
-  --accent:             #1e293b;   /* slate-800 */
-  --accent-foreground:  #e2e8f0;   /* slate-200 */
 
-  /* Geist fonts loaded by Next.js font system */
+  /* Primary interactive — WHITE active state (night) */
+  --primary:            #FFFFFF;
+  --primary-foreground: #0B1220;
+
+  /* Muted */
+  --muted:              #0f172a;
+  --muted-foreground:   #64748b;
+
+  /* Accent block */
+  --accent:             #1e293b;
+  --accent-foreground:  #e2e8f0;
+
+  /* Cyan trace — map/telemetry only */
+  --trace:              #22D3EE;
+
   --font-geist-mono: 'Geist Mono', ui-monospace, monospace;
-  --font-inter: 'Inter', ui-sans-serif, system-ui;
+  --font-inter:      'Inter', ui-sans-serif, system-ui;
 }
 
-/* ── Force dark everywhere — no light mode bleed ─────────────────────────── */
-html {
-  color-scheme: dark;
-}
+html { color-scheme: dark; }
 
 body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-inter);
-  -webkit-font-smoothing: antialiased;
+  background-color: var(--canvas);
+  color:            var(--foreground);
+  font-family:      var(--font-inter);
+  -webkit-font-smoothing:  antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ── Scrollbar — obsidian style ──────────────────────────────────────────── */
-::-webkit-scrollbar               { width: 6px; height: 6px; }
-::-webkit-scrollbar-track         { background: #090d16; }
-::-webkit-scrollbar-thumb         { background: #1e293b; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover   { background: #334155; }
+/* ── Scrollbar ───────────────────────────────────────────────────────────── */
+::-webkit-scrollbar             { width: 6px; height: 6px; }
+::-webkit-scrollbar-track       { background: #030712; }
+::-webkit-scrollbar-thumb       { background: #1e293b; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #334155; }
 
-/* ── Focus ring — amber brand ────────────────────────────────────────────── */
+/* ── Focus ring — slate ──────────────────────────────────────────────────── */
 :focus-visible {
-  outline: 2px solid #f59e0b;
+  outline: 2px solid #e2e8f0;
   outline-offset: 2px;
 }
 
 /* ── Selection ───────────────────────────────────────────────────────────── */
 ::selection {
-  background-color: #f59e0b33;
-  color: #f59e0b;
+  background-color: rgba(255,255,255,0.12);
+  color: #e2e8f0;
 }
+
+/* ── MapLibre overrides ──────────────────────────────────────────────────── */
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-logo { display: none !important; }
