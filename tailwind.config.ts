@@ -1,3 +1,4 @@
+// tailwind.config.ts
 import type { Config } from "tailwindcss";
 
 const config: Config = {
@@ -10,24 +11,21 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // ── Semantic tokens used in dashboard/NavShell/layouts ──────────────
-        background:      "var(--background)",
-        foreground:      "var(--foreground)",
-        border:          "var(--border)",
+        background:   "var(--canvas)",
+        foreground:   "var(--foreground)",
+        border:       "var(--border)",
         primary: {
-          DEFAULT:       "var(--primary)",
-          foreground:    "var(--primary-foreground)",
+          DEFAULT:    "var(--primary)",
+          foreground: "var(--primary-foreground)",
         },
         muted: {
-          DEFAULT:       "var(--muted)",
-          foreground:    "var(--muted-foreground)",
+          DEFAULT:    "var(--muted)",
+          foreground: "var(--muted-foreground)",
         },
         accent: {
-          DEFAULT:       "var(--accent)",
-          foreground:    "var(--accent-foreground)",
+          DEFAULT:    "var(--accent)",
+          foreground: "var(--accent-foreground)",
         },
-
-        // ── GLYDN obsidian palette ───────────────────────────────────────────
         "glydn-obsidian": {
           "50":  "#f0f2f8",
           "100": "#d9dff0",
@@ -41,26 +39,14 @@ const config: Config = {
           "900": "#0f172a",
           "950": "#090d16",
         },
-
-        // ── GLYDN amber brand ────────────────────────────────────────────────
-        "glydn-amber": {
-          "400": "#fbbf24",
-          "500": "#f59e0b",
-        },
+        "glydn-cyan": "#22D3EE",
       },
-
       fontFamily: {
         mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
         sans: ["var(--font-inter)", "ui-sans-serif", "system-ui"],
       },
-
-      backdropBlur: {
-        obsidian: "12px",
-      },
-
-      zIndex: {
-        header: "99999",
-      },
+      backdropBlur: { obsidian: "12px" },
+      zIndex:       { header: "99999" },
     },
   },
   plugins: [],
