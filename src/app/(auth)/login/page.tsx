@@ -1,227 +1,202 @@
+// src/app/(auth)/login/page.tsx
 'use client';
-
-/**
- * src/app/(auth)/login/page.tsx
- * GLYDN MODULE 4 — Unified Multi-Channel Authentication Interface Panel
- */
 
 import React, { useState } from 'react';
 
 export default function GLYDNAuthenticationPage() {
-  // --- Form State Management ---
-  const [userId, setUserId] = useState('00000000-0000-0000-0000-000000000000'); 
-  const [channel, setChannel] = useState<'email' | 'whatsapp'>('whatsapp');
-  const [recipient, setRecipient] = useState('');
-  const [name, setName] = useState('');
-  const [token, setToken] = useState('');
-
-  // --- UI Flow Transition Switches ---
-  const [isCodeSent, setIsCodeSent] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [channel,        setChannel]        = useState<'email' | 'whatsapp'>('whatsapp');
+  const [recipient,      setRecipient]      = useState('');
+  const [name,           setName]           = useState('');
+  const [token,          setToken]          = useState('');
+  const [isCodeSent,     setIsCodeSent]     = useState(false);
+  const [isLoading,      setIsLoading]      = useState(false);
+  const [errorMessage,   setErrorMessage]   = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // ===========================================================================
-  // ACTION A: Dispatch the Code Request Payload
-  // ===========================================================================
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage(null);
     setSuccessMessage(null);
-
     try {
       const response = await fetch('/api/auth/request-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId,
           channel,
           recipient,
-          name: name || 'Valued User',
+          name: name || 'Valued Cruiser',
         }),
       });
-
       const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Failed to dispatch verification credentials.');
-      }
-
-      setSuccessMessage(`Security token transmitted safely over ${channel}!`);
+      if (!response.ok || !result.success) throw new Error(result.error || 'Failed to dispatch verification credentials.');
+      setSuccessMessage(`Security token transmitted over ${channel}.`);
       setIsCodeSent(true);
     } catch (err: any) {
-      setErrorMessage(err.message || 'An unexpected connection failure occurred.');
+      setErrorMessage(err.message || 'Connection failure. Please try again.');
     } finally {
       setIsLoading(false);
     }
   }
 
-  // ===========================================================================
-  // ACTION B: Submit the 6-Digit Verification Check Tokens
-  // ===========================================================================
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage(null);
-
     try {
-      const validationCheck = await fetch('/api/auth/verify-otp', {
+      const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId,
-          channel,
-          token: token.trim(),
-        }),
+        body: JSON.stringify({ channel, recipient, token: token.trim() }),
       });
-
-      const validationResult = await validationCheck.json();
-
-      if (!validationCheck.ok || !validationResult.success) {
-        throw new Error(validationResult.error || 'Mismatched numeric authentication payload.');
-      }
-
-      setSuccessMessage('Cryptographic verification confirmed! Redirecting...');
-      
-      setTimeout(() => {
-        window.location.href = '/dashboard';
-      }, 1500);
-
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || 'Invalid access code.');
+      setSuccessMessage('Identity confirmed. Redirecting…');
+      setTimeout(() => { window.location.href = '/rider'; }, 1200);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Invalid passcode matrix signature.');
+      setErrorMessage(err.message || 'Verification failed.');
     } finally {
       setIsLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#020617] px-4 font-sans text-slate-200">
+    <div className="flex min-h-screen items-center justify-center bg-[#030712] px-4 font-sans">
       <div className="w-full max-w-md rounded-lg border border-slate-800 bg-[#090d16] p-8 shadow-2xl">
-        
-        <div className="text-center">
-          <h2 className="text-xl font-black tracking-widest text-white uppercase">
+
+        <div className="text-center mb-8">
+          <a href="/" className="font-black tracking-[0.22em] text-lg text-slate-200 block mb-6">GLYDN</a>
+          <h2 className="text-xl font-black tracking-widest text-slate-100 uppercase">
             GLYDN Core Secure Gateway
           </h2>
-          <p className="mt-2 text-xs tracking-wide text-slate-400">
-            {isCodeSent 
-              ? "Input your 6-digit numeric verification access pass code below" 
-              : "Select authentication pipeline channel settings to continue"
-            }
+          <p className="mt-2 text-xs tracking-wide text-slate-500 font-mono">
+            {isCodeSent
+              ? "Enter your 6-digit verification code"
+              : "Select authentication channel to continue"}
           </p>
         </div>
 
         {errorMessage && (
-          <div className="mt-6 rounded border border-red-900 bg-red-950/40 p-3 text-xs font-semibold tracking-wide text-red-400">
-            ⚠️ {errorMessage}
+          <div className="mb-5 rounded-sm border border-red-900 bg-red-950/40 px-3 py-2.5 text-xs font-mono text-red-400">
+            ⚠ {errorMessage}
           </div>
         )}
         {successMessage && (
-          <div className="mt-6 rounded border border-emerald-900 bg-emerald-950/40 p-3 text-xs font-semibold tracking-wide text-emerald-400">
+          <div className="mb-5 rounded-sm border border-emerald-900 bg-emerald-950/40 px-3 py-2.5 text-xs font-mono text-emerald-400">
             ✓ {successMessage}
           </div>
         )}
 
         {!isCodeSent ? (
-          <form onSubmit={handleRequestOtp} className="mt-8 space-y-5">
+          <form onSubmit={handleRequestOtp} className="space-y-5">
             <div>
-              <label className="block text-xs font-bold tracking-wider text-slate-400 uppercase">Your Name</label>
+              <label className="block font-mono text-[10px] uppercase tracking-widest text-slate-500 mb-1.5">
+                Your Name
+              </label>
               <input
                 type="text"
                 required
                 placeholder="e.g., Afeez"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-800 bg-[#020617] p-3 text-sm text-white focus:border-slate-600 focus:outline-none transition"
+                onChange={e => setName(e.target.value)}
+                className="w-full rounded-sm border border-slate-800 bg-[#0f172a] px-3 py-2.5 text-sm text-slate-200 placeholder:text-slate-700 focus:border-amber-500/50 focus:outline-none transition-colors"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold tracking-wider text-slate-400 uppercase">Verification Channel</label>
-              <div className="mt-2 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setChannel('whatsapp')}
-                  className={`rounded border p-3 text-xs font-bold uppercase tracking-wider transition ${
-                    channel === 'whatsapp'
-                      ? 'border-white bg-white text-black'
-                      : 'border-slate-800 bg-[#020617] text-slate-400 hover:border-slate-700'
-                  }`}
-                >
-                  WhatsApp Node
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChannel('email')}
-                  className={`rounded border p-3 text-xs font-bold uppercase tracking-wider transition ${
-                    channel === 'email'
-                      ? 'border-white bg-white text-black'
-                      : 'border-slate-800 bg-[#020617] text-slate-400 hover:border-slate-700'
-                  }`}
-                >
-                  Email Gateway
-                </button>
+              <label className="block font-mono text-[10px] uppercase tracking-widest text-slate-500 mb-1.5">
+                Verification Channel
+              </label>
+              <div className="grid grid-cols-2 gap-2 p-0.5 bg-[#0f172a] border border-slate-800 rounded-sm">
+                {(['whatsapp', 'email'] as const).map(ch => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setChannel(ch)}
+                    className="py-2.5 font-mono font-bold text-[11px] uppercase tracking-widest rounded-sm transition-all"
+                    style={{
+                      backgroundColor: channel === ch ? '#f59e0b' : 'transparent',
+                      color: channel === ch ? '#020617' : '#64748b',
+                    }}
+                  >
+                    {ch === 'whatsapp' ? 'WhatsApp Node' : 'Email Gateway'}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold tracking-wider text-slate-400 uppercase">
-                {channel === 'email' ? 'Email Address' : 'WhatsApp Phone Number'}
+              <label className="block font-mono text-[10px] uppercase tracking-widest text-slate-500 mb-1.5">
+                {channel === 'email' ? 'Email Address' : 'WhatsApp Number'}
               </label>
               <input
                 type={channel === 'email' ? 'email' : 'tel'}
                 required
-                placeholder={channel === 'email' ? 'dev@glydn.live' : 'e.g., 2348031234567'}
+                placeholder={channel === 'email' ? 'you@email.com' : 'e.g., 2348031234567'}
                 value={recipient}
-                onChange={(e) => setRecipient(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-800 bg-[#020617] p-3 text-sm text-white focus:border-slate-600 focus:outline-none transition"
+                onChange={e => setRecipient(e.target.value)}
+                className="w-full rounded-sm border border-slate-800 bg-[#0f172a] px-3 py-2.5 text-sm text-slate-200 placeholder:text-slate-700 focus:border-amber-500/50 focus:outline-none transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full rounded bg-white p-3.5 text-xs font-black tracking-widest text-black uppercase transition hover:bg-slate-200 disabled:bg-slate-700 disabled:text-slate-500"
+              className="w-full rounded-sm py-3.5 font-black text-[11px] uppercase tracking-widest transition-all disabled:cursor-not-allowed"
+              style={{
+                backgroundColor: isLoading ? '#1e293b' : '#f59e0b',
+                color: isLoading ? '#64748b' : '#020617',
+              }}
             >
-              {isLoading ? 'Transmitting Core Security Code...' : 'Send Access Pass Code'}
+              {isLoading ? 'Transmitting…' : 'Send Access Pass Code'}
             </button>
+
+            <p className="text-center font-mono text-[10px] text-slate-600">
+              No account?{' '}
+              <a href="/register" className="text-amber-500 hover:text-amber-400 transition-colors font-bold uppercase tracking-widest">
+                Register
+              </a>
+            </p>
           </form>
         ) : (
-          <form onSubmit={handleVerifyOtp} className="mt-8 space-y-5">
+          <form onSubmit={handleVerifyOtp} className="space-y-5">
             <div>
-              <label className="block text-center text-xs font-bold tracking-wider text-slate-400 uppercase">
-                Enter 6-Digit Numeric Pin
+              <label className="block text-center font-mono text-[10px] uppercase tracking-widest text-slate-500 mb-1.5">
+                Enter 6-Digit Code
               </label>
               <input
                 type="text"
                 required
                 maxLength={6}
                 pattern="\d{6}"
-                placeholder="XXXXXX"
+                placeholder="000000"
                 value={token}
-                onChange={(e) => setToken(e.target.value)}
-                className="mt-3 w-full text-center tracking-[0.5em] font-mono text-xl rounded border border-slate-800 bg-[#020617] p-3 text-white focus:border-slate-600 focus:outline-none transition"
+                onChange={e => setToken(e.target.value.replace(/\D/g, ''))}
+                className="w-full text-center tracking-[0.6em] font-mono text-xl rounded-sm border border-slate-800 bg-[#0f172a] py-3 text-slate-100 placeholder:text-slate-700 focus:border-amber-500/50 focus:outline-none transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={isLoading || token.length !== 6}
-              className="w-full rounded bg-white p-3.5 text-xs font-black tracking-widest text-black uppercase transition hover:bg-slate-200 disabled:bg-slate-700 disabled:text-slate-500"
+              className="w-full rounded-sm py-3.5 font-black text-[11px] uppercase tracking-widest transition-all disabled:cursor-not-allowed"
+              style={{
+                backgroundColor: isLoading || token.length !== 6 ? '#1e293b' : '#f59e0b',
+                color: isLoading || token.length !== 6 ? '#64748b' : '#020617',
+              }}
             >
-              {isLoading ? 'Executing Token Check Engine...' : 'Confirm Identity'}
+              {isLoading ? 'Verifying…' : 'Confirm Identity'}
             </button>
 
             <button
               type="button"
-              onClick={() => setIsCodeSent(false)}
-              className="w-full text-center text-xs tracking-wider font-semibold text-slate-500 hover:text-slate-300 transition uppercase"
+              onClick={() => { setIsCodeSent(false); setToken(''); setErrorMessage(null); }}
+              className="w-full text-center font-mono text-[10px] uppercase tracking-widest text-slate-600 hover:text-slate-400 transition-colors"
             >
-              ← Back to channel settings
+              ← Change Channel
             </button>
           </form>
         )}
-
       </div>
     </div>
   );

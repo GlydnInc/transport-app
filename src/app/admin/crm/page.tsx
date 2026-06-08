@@ -403,7 +403,8 @@ export default async function AdminCRMPage({ searchParams }: CRMPageProps) {
     .eq('id', user.id)
     .single();
 
-  if (!profile || profile.role !== 'admin') redirect('/unauthorized');
+  const allowedRoles = ['super', 'lead', 'admin', 'staff'];
+  if (!profile || !allowedRoles.includes(profile.role)) redirect('/unauthorized');
 
   const resolvedParams    = await searchParams;
   const raw: ValidTab     = (resolvedParams?.tab as ValidTab) ?? 'vetting';
