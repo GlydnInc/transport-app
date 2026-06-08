@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const HEADERS = {
   'Accept-Language': 'en',
-  'User-Agent': 'Glydn/1.0 contact@glydn.com',
+  'User-Agent': 'Glydn/1.0 contact@glydn.live',
 };
 
 export async function GET(req: NextRequest) {
