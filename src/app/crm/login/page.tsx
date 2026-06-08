@@ -57,7 +57,7 @@ export default function CRMLoginPage() {
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   className="bg-slate-900/60 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-amber-500/60 transition-colors"
-                  placeholder="staff@glydn.com"
+                  placeholder="staff@glydn.live"
                   autoComplete="email"
                 />
               </div>
