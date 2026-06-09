@@ -30,11 +30,84 @@ import dynamic from "next/dynamic";
 
 type JourneyMode = "one-way" | "round";
 type RouteStyle  = "LINEAR" | "CURVY" | "MIXED";
+type LangCode    = "en" | "yo" | "ha" | "ig";
 
 export interface GeoResult {
   place_name: string;
   lat: number;
   lng: number;
+}
+
+interface City {
+  name: string;
+  lat:  number;
+  lng:  number;
+}
+
+const CITIES: City[] = [
+  { name: "Lagos",         lat: 6.5244,  lng: 3.3792 },
+  { name: "Abuja",         lat: 9.0579,  lng: 7.4951 },
+  { name: "Ibadan",        lat: 7.3775,  lng: 3.9470 },
+  { name: "Kano",          lat: 12.0022, lng: 8.5919 },
+  { name: "Port Harcourt", lat: 4.8156,  lng: 7.0498 },
+];
+
+const LANGS: { code: LangCode; label: string }[] = [
+  { code: "en", label: "English" },
+  { code: "yo", label: "Yorùbá"  },
+  { code: "ha", label: "Hausa"   },
+  { code: "ig", label: "Igbo"    },
+];
+
+// Logo download — SVG/PNG/JPG at 3000×600 (horizontal wordmark)
+// ALL colours use master (never amber/orange)
+function LogoDownloadPanel({ dark, master, muted, bd }: {
+  dark: boolean; master: string; muted: string; bd: string;
+}) {
+  function buildSVG(ink: string): string {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 560" width="3000" height="560"><text x="0" y="500" font-family="ui-sans-serif,system-ui,sans-serif" font-weight="900" font-size="520" fill="${ink}" letter-spacing="60">GLYDN</text></svg>`;
+  }
+
+  async function download(fmt: "svg" | "png" | "jpg") {
+    const ink = dark ? "#94A3B8" : "#020617";
+    const svg = buildSVG(ink);
+    if (fmt === "svg") {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      a.download = `glydn-logo-${dark ? "night" : "day"}.svg`;
+      a.click(); return;
+    }
+    const img    = new Image();
+    const url    = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    img.onload   = () => {
+      const c   = document.createElement("canvas");
+      c.width   = 3000; c.height = 560;
+      const ctx = c.getContext("2d")!;
+      if (fmt === "jpg") { ctx.fillStyle = dark ? "#030712" : "#F8FAFC"; ctx.fillRect(0, 0, 3000, 560); }
+      ctx.drawImage(img, 0, 0);
+      const a   = document.createElement("a");
+      a.href    = c.toDataURL(fmt === "png" ? "image/png" : "image/jpeg", 1.0);
+      a.download = `glydn-logo-${dark ? "night" : "day"}.${fmt}`;
+      a.click(); URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {(["svg", "png", "jpg"] as const).map(fmt => (
+        <button key={fmt} onClick={() => download(fmt)}
+          className="inline-flex items-center gap-1.5 px-3 py-1 border font-mono text-[9px] uppercase tracking-widest transition-opacity hover:opacity-70"
+          style={{ borderColor: bd, color: muted }}>
+          <svg className="w-3 h-3" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 12l-4-4h2.5V3h3v5H12L8 12z"/>
+            <rect x="2" y="13" width="12" height="1.5"/>
+          </svg>
+          {fmt.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 // ─── LOGO — pure wordmark, exact canonical SVG ────────────────────────────────
@@ -315,11 +388,44 @@ export default function LandingPage() {
   const [date,        setDate]        = useState("");
   const [time,        setTime]        = useState("");
   const [menuOpen,    setMenuOpen]    = useState(false);
+  const [city,        setCity]        = useState<City>(CITIES[0]);
+  const [lang,        setLang]        = useState<LangCode>("en");
+  const [showCityDD,  setShowCityDD]  = useState(false);
+  const [showLangDD,  setShowLangDD]  = useState(false);
+  const cityBtnRef = useRef<HTMLDivElement>(null);
+  const langBtnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const stored = localStorage.getItem("glydn-theme");
     setDark(stored !== null ? stored === "dark" : true);
+    try {
+      const sc = localStorage.getItem("glydn-city");
+      if (sc) setCity(JSON.parse(sc));
+      const sl = localStorage.getItem("glydn-lang") as LangCode | null;
+      if (sl) setLang(sl);
+    } catch { /* ignore */ }
   }, []);
+
+  useEffect(() => {
+    const h = (e: MouseEvent) => {
+      if (cityBtnRef.current && !cityBtnRef.current.contains(e.target as Node)) setShowCityDD(false);
+      if (langBtnRef.current && !langBtnRef.current.contains(e.target as Node)) setShowLangDD(false);
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+
+  const selectCity = (c: City) => {
+    setCity(c);
+    setShowCityDD(false);
+    localStorage.setItem("glydn-city", JSON.stringify(c));
+  };
+
+  const selectLang = (l: LangCode) => {
+    setLang(l);
+    setShowLangDD(false);
+    localStorage.setItem("glydn-lang", l);
+  };
 
   const toggleDark = () => {
     const next = !dark;
@@ -366,27 +472,73 @@ export default function LandingPage() {
           {/* Right controls */}
           <div className="flex items-center gap-2">
 
-            {/* City selector */}
-            <button
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 border rounded-sm
-                font-mono text-[10px] uppercase tracking-widest transition-opacity hover:opacity-70"
-              style={{ borderColor: bd, color: muted }}
-            >
-              <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-              </svg>
-              SHANGISHA
-              <Icons.ChevronDown />
-            </button>
+            {/* City selector — clickable dropdown */}
+            <div className="relative hidden sm:block" ref={cityBtnRef}>
+              <button
+                onClick={() => { setShowCityDD(v => !v); setShowLangDD(false); }}
+                className="flex items-center gap-1.5 px-3 py-1.5 border rounded-sm
+                  font-mono text-[10px] uppercase tracking-widest transition-opacity hover:opacity-70"
+                style={{ borderColor: bd, color: muted }}
+              >
+                <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                </svg>
+                {city.name}
+                <Icons.ChevronDown />
+              </button>
+              {showCityDD && (
+                <div className="absolute top-full left-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[160px]"
+                  style={{ backgroundColor: dark ? "#091120" : "#ffffff", borderColor: bd }}>
+                  <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b"
+                    style={{ color: sub, borderColor: bd }}>Select City</p>
+                  {CITIES.map(c => (
+                    <button key={c.name} onClick={() => selectCity(c)}
+                      className="w-full text-left px-3 py-2 font-mono text-[11px] uppercase tracking-widest transition-colors"
+                      style={{
+                        color: city.name === c.name ? master : muted,
+                        backgroundColor: city.name === c.name ? (dark ? "#0f172a" : "#f1f5f9") : "transparent",
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9"; }}
+                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = city.name === c.name ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}>
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            {/* Globe */}
-            <button
-              className="p-2 border rounded-sm transition-opacity hover:opacity-70"
-              style={{ borderColor: bd, color: muted }}
-              aria-label="Change language"
-            >
-              <Icons.Globe />
-            </button>
+            {/* Language picker — clickable dropdown */}
+            <div className="relative" ref={langBtnRef}>
+              <button
+                onClick={() => { setShowLangDD(v => !v); setShowCityDD(false); }}
+                className="flex items-center gap-1 p-2 border rounded-sm transition-opacity hover:opacity-70"
+                style={{ borderColor: bd, color: muted }}
+                aria-label="Language">
+                <Icons.Globe />
+                <span className="hidden sm:inline font-mono text-[9px] uppercase tracking-widest ml-0.5">
+                  {lang.toUpperCase()}
+                </span>
+              </button>
+              {showLangDD && (
+                <div className="absolute top-full right-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[130px]"
+                  style={{ backgroundColor: dark ? "#091120" : "#ffffff", borderColor: bd }}>
+                  <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b"
+                    style={{ color: sub, borderColor: bd }}>Language</p>
+                  {LANGS.map(l => (
+                    <button key={l.code} onClick={() => selectLang(l.code)}
+                      className="w-full text-left px-3 py-2 font-mono text-[11px] tracking-widest transition-colors"
+                      style={{
+                        color: lang === l.code ? master : muted,
+                        backgroundColor: lang === l.code ? (dark ? "#0f172a" : "#f1f5f9") : "transparent",
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9"; }}
+                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = lang === l.code ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}>
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* Theme toggle */}
             <button
@@ -529,6 +681,14 @@ export default function LandingPage() {
             ))}
           </div>
 
+          {/* Logo download */}
+          <div className="pt-5 border-t space-y-2" style={{ borderColor: bd }}>
+            <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: sub }}>
+              GLYDN Logo — 3000×560 · SVG PNG JPG
+            </p>
+            <LogoDownloadPanel dark={dark} master={master} muted={muted} bd={bd}/>
+          </div>
+
           {/* App download — stays on hero */}
           <div className="pt-5 border-t space-y-3" style={{ borderColor: bd }}>
             <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: sub }}>
@@ -555,7 +715,25 @@ export default function LandingPage() {
 
         {/* RIGHT — Booking card (40%, max-w-[460px]) */}
         <div className="lg:col-span-5 flex justify-center lg:justify-end w-full">
-          <div className="w-full max-w-[460px]">
+          <div className="w-full max-w-[460px] space-y-2">
+            {/* City row — outside booking card, above it */}
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-1.5">
+                <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" style={{ color: muted }}>
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                </svg>
+                <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: muted }}>
+                  {city.name}
+                </span>
+              </div>
+              <button
+                onClick={() => { setShowCityDD(v => !v); setShowLangDD(false); }}
+                className="font-mono text-[10px] uppercase tracking-widest flex items-center gap-1 transition-opacity hover:opacity-70"
+                style={{ color: master }}>
+                Change City <Icons.ChevronDown/>
+              </button>
+            </div>
+
             <div
               className="rounded-sm border p-6 sm:p-7 space-y-4"
               style={{
@@ -779,6 +957,7 @@ export default function LandingPage() {
             {/* Col 1 — Brand */}
             <div className="lg:col-span-1 space-y-4">
               <div className="w-24"><GlydnLogo dark={dark} /></div>
+              <LogoDownloadPanel dark={dark} master={master} muted={muted} bd={bd}/>
               <p className="font-mono text-[11px] leading-relaxed" style={{ color: muted }}>
                 Schedule your premium transportation. Modelled for a crisp glide, curated with
                 social connectivity, and framed on a smart experience. Track your Glydn.

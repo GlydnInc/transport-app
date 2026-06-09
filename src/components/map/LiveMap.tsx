@@ -182,7 +182,7 @@ export default function LiveMap({
       });
       mapRef.current = map;
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        attribution: 'GLYDNMAP',
         maxZoom:   19,
         className: dark ? "leaflet-tile-dark" : "",
       }).addTo(map);
