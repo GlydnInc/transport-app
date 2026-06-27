@@ -1,75 +1,75 @@
-// src/app/rider/safety/page.tsx
 "use client";
 export const dynamic = 'force-dynamic';
 
-import { useState, useEffect } from "react";
-import { Siren, Radio } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import RiderSOSButton from "@/components/safety/RiderSOSButton";
+
+interface ActiveBookingContext {
+  bookingId: string;
+  cruiseId: string | null;
+}
 
 export default function SafetyPage() {
-  const [sosActive, setSosActive] = useState(false);
-  const [sosCountdown, setSosCountdown] = useState<number | null>(null);
-  const [broadcastStatus, setBroadcastStatus] = useState<string | null>(null);
+  const supabase = createClient();
+
+  const [cruiserId, setCruiserId] = useState<string | null>(null);
+  const [activeBooking, setActiveBooking] = useState<ActiveBookingContext | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval>;
-    if (sosCountdown !== null && sosCountdown > 0) {
-      timer = setInterval(() => setSosCountdown((prev) => (prev !== null ? prev - 1 : null)), 1000);
-    } else if (sosCountdown === 0) {
-      setSosCountdown(null);
-      executeSOSBroadcast();
-    }
-    return () => clearInterval(timer);
-  }, [sosCountdown]);
+    async function loadContext() {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+      setCruiserId(user.id);
 
-  const executeSOSBroadcast = async () => {
-    setBroadcastStatus("TRANSMITTING...");
-    try {
-      const res = await fetch('/api/safety/sos/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: 'current-user-id',
-          tripId: 'active-trip-id',
-          coordinates: { lat: 6.5244, lng: 3.3792 },
-          timestamp: new Date().toISOString(),
-        }),
-      });
-      setBroadcastStatus(res.ok ? "LIVE LINK TRANSMITTING TO DISPATCH" : "API FAILURE. ENGAGING OFFLINE MESH FALLBACK.");
-    } catch {
-      setBroadcastStatus("HTTP FAILED. ENGAGING OFFLINE MESH FALLBACK.");
-    }
-  };
+      const { data: booking } = await supabase
+        .from('bookings' as any)
+        .select('id')
+        .eq('cruiser_id', user.id)
+        .in('status', ['CONFIRMED', 'IN_PROGRESS'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-  const handleSOS = () => {
-    if (sosActive) { setSosActive(false); setSosCountdown(null); setBroadcastStatus(null); }
-    else { setSosActive(true); setSosCountdown(3); }
-  };
+      if (booking) {
+        setActiveBooking({ bookingId: booking.id, cruiseId: booking.id });
+      }
+
+      setLoading(false);
+    }
+    loadContext();
+  }, [supabase]);
 
   return (
-    <div className="space-y-6 bg-[#090d16] min-h-screen p-4 sm:p-6">
+    <div className="space-y-6 bg-[#0f172a] min-h-screen p-4 sm:p-6">
       <div>
-        <p className="text-[10px] font-bold tracking-[0.25em] uppercase text-slate-500 mb-1 font-mono">GLYDN Security Network</p>
+        <p className="text-[10px] font-bold tracking-[0.25em] uppercase text-slate-500 mb-1 font-mono">
+          GLYDN Security Network
+        </p>
         <h1 className="text-2xl font-black uppercase text-slate-100 tracking-tight">SAFETY OPERATIONS</h1>
       </div>
 
-      <div className="bg-[#0f172a] border border-red-950/40 rounded-2xl p-6 border-l-4 border-l-red-500">
-        <div className="flex items-center gap-2 mb-4">
-          <Siren size={15} className="text-red-400" />
-          <h2 className="text-slate-200 text-sm font-medium">Emergency SOS Broadcast</h2>
+      {loading && (
+        <div className="text-slate-500 text-sm font-mono">Loading safety controls…</div>
+      )}
+
+      {!loading && !cruiserId && (
+        <div className="text-red-400 text-sm font-mono">
+          Unable to verify identity. Please sign in again.
         </div>
-        <button onClick={handleSOS}
-          className={`w-full py-4 rounded-xl text-sm font-bold tracking-widest uppercase transition-all duration-300 ${sosActive ? "bg-red-600 border-2 border-red-400 text-slate-100 animate-pulse" : "bg-[#090d16] border-2 border-red-500/30 text-red-400 hover:bg-red-500/10"}`}>
-          {sosActive
-            ? sosCountdown !== null ? `BROADCASTING IN ${sosCountdown}... TAP TO CANCEL` : "SOS BROADCAST ACTIVE — TAP TO CANCEL"
-            : "⬤  HOLD TO ACTIVATE EMERGENCY SOS"}
-        </button>
-        {broadcastStatus && (
-          <div className="mt-4 flex items-center gap-2 text-red-400 text-xs font-mono justify-center bg-red-950/20 p-3 rounded border border-red-900/50">
-            <Radio size={12} className="animate-pulse" />
-            {broadcastStatus}
-          </div>
-        )}
-      </div>
+      )}
+
+      {!loading && cruiserId && (
+        <RiderSOSButton
+          cruiserId={cruiserId}
+          bookingId={activeBooking?.bookingId}
+          cruiseId={activeBooking?.cruiseId ?? undefined}
+        />
+      )}
     </div>
   );
 }

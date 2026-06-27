@@ -3,7 +3,9 @@ import { createClient } from '@/lib/supabase/server';
 
 interface NotifyBody {
   escalation_id: string;
-  passenger_id:  string;
+  cruiser_id:    string;
+  cruise_id?:    string;
+  booking_id?:   string;
   lat?:          number;
   lng?:          number;
 }
@@ -23,21 +25,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { escalation_id, passenger_id, lat, lng } = body;
+  const { escalation_id, cruiser_id, cruise_id, booking_id, lat, lng } = body;
 
-  if (!escalation_id || !passenger_id) {
-    return NextResponse.json({ error: 'escalation_id and passenger_id required' }, { status: 400 });
+  if (!escalation_id || !cruiser_id) {
+    return NextResponse.json({ error: 'escalation_id and cruiser_id required' }, { status: 400 });
   }
 
-  if (user.id !== passenger_id) {
+  if (user.id !== cruiser_id) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   try {
     const { data: contacts, error: cErr } = await supabase
       .from('emergency_contacts')
-      .select('id, contact_name, contact_phone, is_primary')
-      .eq('profile_id', passenger_id)
+      .select('id, name, phone, is_primary')
+      .eq('cruiser_id', cruiser_id)
       .order('is_primary', { ascending: false })
       .limit(3);
 
@@ -66,25 +68,30 @@ export async function POST(req: NextRequest) {
     if (escErr) throw escErr;
 
     if (lat !== undefined && lng !== undefined) {
-      await supabase.from('location_pings').insert({
-        profile_id:    passenger_id,
+      const { error: pingErr } = await supabase.from('location_pings').insert({
+        cruiser_id,
+        cruise_id:  cruise_id ?? null,
+        booking_id: booking_id ?? null,
         lat,
         lng,
-        source:        'SOS_TRIGGER',
-        sos_escalation_id: escalation_id,
-        recorded_at:   new Date().toISOString(),
+        metadata: { source: 'SOS_TRIGGER', escalation_id },
       });
+      if (pingErr) {
+        console.error('[SOS notify] location_ping insert failed:', pingErr.message);
+      }
     }
 
     const { error: secErr } = await supabase
       .from('security_exceptions')
       .insert({
-        profile_id:      passenger_id,
+        entity_type:     'sos_escalations',
+        entity_id:       escalation_id,
         exception_type:  'SOS_ACTIVATED',
         severity:        'HIGH',
         reference_id:    escalation_id,
         reference_table: 'sos_escalations',
         details: {
+          cruiser_id,
           contacts_notified: contacts.length,
           lat: lat ?? null,
           lng: lng ?? null,
@@ -97,7 +104,7 @@ export async function POST(req: NextRequest) {
       console.error('[SOS notify] security_exception insert failed:', secErr.message);
     }
 
-    void fanOutNotifications(contacts, passenger_id, escalation_id, lat, lng);
+    void fanOutNotifications(contacts, cruiser_id, escalation_id, lat, lng);
 
     return NextResponse.json({
       ok: true,
@@ -115,8 +122,8 @@ export async function POST(req: NextRequest) {
 }
 
 async function fanOutNotifications(
-  contacts: Array<{ contact_name: string; contact_phone: string; is_primary: boolean }>,
-  passengerId: string,
+  contacts: Array<{ name: string; phone: string; is_primary: boolean }>,
+  cruiserId: string,
   escalationId: string,
   lat?: number,
   lng?: number,
@@ -127,11 +134,11 @@ async function fanOutNotifications(
 
   const message = [
     `🚨 GLYDN SAFETY ALERT`,
-    `A passenger has activated an emergency broadcast.`,
+    `A cruiser has activated an emergency broadcast.`,
     mapsLink ? `Location: ${mapsLink}` : 'Location unavailable.',
     `Reference: ${escalationId.slice(0, 8).toUpperCase()}`,
-    `If this is a false alarm the passenger will cancel it in the app.`,
+    `If this is a false alarm the cruiser will cancel it in the app.`,
   ].join('\n');
 
-  console.info('[SOS fan-out] would notify:', contacts.map(c => c.contact_phone), '\n', message);
+  console.info('[SOS fan-out] would notify:', contacts.map(c => c.phone), '\n', message);
 }

@@ -1,17 +1,16 @@
-// public/offline.html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#090d16" />
+  <meta name="theme-color" content="#0f172a" />
   <title>GLYDN — You're Offline</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       min-height: 100vh;
-      background-color: #090d16;
+      background-color: #0f172a;
       color: #cbd5e1;
       font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', monospace;
       display: flex;
@@ -31,7 +30,7 @@
       font-weight: 900;
       letter-spacing: 0.25em;
       text-transform: uppercase;
-      color: #f1f5f9;
+      color: #94a3b8;
       margin-bottom: 0.25rem;
     }
 
@@ -39,7 +38,7 @@
       font-size: 0.625rem;
       letter-spacing: 0.3em;
       text-transform: uppercase;
-      color: #f59e0b;
+      color: #38bdf8;
       margin-bottom: 2.5rem;
     }
 
@@ -49,8 +48,8 @@
     }
 
     .panel {
-      border: 1px solid rgba(239, 68, 68, 0.2);
-      background: rgba(127, 29, 29, 0.08);
+      border: 1px solid #334155;
+      background: #1e293b;
       border-radius: 1rem;
       padding: 2rem 1.5rem;
       margin-bottom: 2rem;
@@ -75,8 +74,8 @@
       display: block;
       width: 100%;
       padding: 0.875rem;
-      background-color: #f59e0b;
-      color: #090d16;
+      background-color: #38bdf8;
+      color: #0f172a;
       font-family: inherit;
       font-size: 0.7rem;
       font-weight: 700;
@@ -88,8 +87,8 @@
       transition: background-color 0.15s;
     }
 
-    .retry-btn:hover { background-color: #fbbf24; }
-    .retry-btn:active { background-color: #d97706; }
+    .retry-btn:hover { background-color: #7dd3fc; }
+    .retry-btn:active { background-color: #0ea5e9; }
 
     .note {
       margin-top: 1.5rem;
@@ -111,7 +110,7 @@
       <p class="body">
         Your device is not connected to the internet.
         Check your network connection and try again.
-        Your last session data has been preserved locally.
+        Your last Cruise data has been preserved locally.
       </p>
     </div>
 
@@ -119,7 +118,7 @@
       Retry Connection
     </button>
 
-    <p class="note">GLYDN Urban Transport Platform · glydn.live</p>
+    <p class="note">GLYDN · Flight-Style Intercity Cruise Network · glydn.live</p>
   </div>
 </body>
 </html>

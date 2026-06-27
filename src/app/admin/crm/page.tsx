@@ -44,8 +44,8 @@ async function VettingRegistry() {
                 <td className="px-4 py-3 text-slate-400 text-xs">{p.email as string}</td>
                 <td className="px-4 py-3">
                   <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold ${
-                    p.role === 'admin'  ? 'bg-amber-500/20 text-amber-400' :
-                    p.role === 'driver' ? 'bg-sky-500/20 text-sky-400' :
+                    p.role === 'admin'  ? 'bg-sky-500/20 text-sky-400' :
+                    p.role === 'driver' ? 'bg-blue-500/20 text-blue-400' :
                     'bg-slate-600/40 text-slate-400'
                   }`}>{(p.role as string).toUpperCase()}</span>
                 </td>
@@ -76,7 +76,6 @@ async function VettingRegistry() {
 
 async function ExecutionSpace() {
   const supabase = await createClient();
-  // Pre-migration columns: origin_label, destination_label, total_fare_pence, scheduled_pickup_at
   const { data: bookings } = await (supabase as any)
     .from('bookings')
     .select(`id, status, category, service_tier,
@@ -90,8 +89,8 @@ async function ExecutionSpace() {
   const rows = (bookings ?? []) as Array<Record<string, unknown>>;
 
   const statusColors: Record<string, string> = {
-    PENDING:     'bg-amber-500/20 text-amber-400',
-    CONFIRMED:   'bg-sky-500/20 text-sky-400',
+    PENDING:     'bg-sky-500/20 text-sky-400',
+    CONFIRMED:   'bg-blue-500/20 text-blue-400',
     IN_PROGRESS: 'bg-emerald-500/20 text-emerald-400',
   };
 
@@ -136,7 +135,7 @@ async function ExecutionSpace() {
                 </td>
                 <td className="px-4 py-3">
                   {(b.service_tier as string) === 'PRIORITY' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-400 border border-amber-500/40">★ PRIORITY</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/25 text-sky-400 border border-sky-500/40">★ PRIORITY</span>
                   ) : (
                     <span className="text-xs text-slate-500">STANDARD</span>
                   )}
@@ -146,7 +145,7 @@ async function ExecutionSpace() {
                     {(b.origin_label as string) ?? '—'} → {(b.destination_label as string) ?? '—'}
                   </p>
                 </td>
-                <td className="px-4 py-3 text-amber-400 font-semibold text-sm">
+                <td className="px-4 py-3 text-sky-400 font-semibold text-sm">
                   {koboToNaira((b.negotiated_fare_kobo ?? b.total_fare_pence) as number)}
                 </td>
                 <td className="px-4 py-3">
@@ -277,7 +276,6 @@ async function FleetMetrics() {
     .order('updated_at', { ascending: false })
     .limit(100);
 
-  // Pre-migration: total_fare_pence, no is_peak column
   const { data: bookingStats } = await (supabase as any)
     .from('bookings')
     .select('status, category, service_tier, total_fare_pence, negotiated_fare_kobo, deficit_kobo, created_at')
@@ -304,7 +302,7 @@ async function FleetMetrics() {
     { label: 'Active Cruises',      value: inProgress.toString(),         color: 'text-sky-400'     },
     { label: 'Completed',           value: completed.toString(),          color: 'text-emerald-400' },
     { label: 'Cancellations',       value: cancelled.toString(),          color: 'text-rose-400'    },
-    { label: 'Priority Cruises',    value: priorityCount.toString(),      color: 'text-amber-400'   },
+    { label: 'Priority Cruises',    value: priorityCount.toString(),      color: 'text-blue-400'    },
     { label: 'Charter Bookings',    value: charterCount.toString(),       color: 'text-indigo-400'  },
     { label: 'Total Revenue',       value: koboToNaira(totalRevKobo),     color: 'text-emerald-400' },
     { label: 'Outstanding Deficit', value: koboToNaira(totalDeficit),     color: 'text-rose-400'    },
@@ -344,7 +342,7 @@ async function FleetMetrics() {
                   <td className="px-4 py-3 text-slate-400 text-xs">{d.email as string}</td>
                   <td className="px-4 py-3">
                     {d.rating
-                      ? <span className="text-amber-400 font-semibold">{(d.rating as number).toFixed(1)} ★</span>
+                      ? <span className="text-sky-400 font-semibold">{(d.rating as number).toFixed(1)} ★</span>
                       : <span className="text-slate-600">—</span>}
                   </td>
                   <td className="px-4 py-3">
@@ -411,14 +409,14 @@ export default async function AdminCRMPage({ searchParams }: CRMPageProps) {
   const safeTab: ValidTab = TABS.some(t => t.key === raw) ? raw : 'vetting';
 
   return (
-    <div className="min-h-screen bg-[#090D16] text-slate-100">
-      <header className="sticky top-0 z-[99999] border-b border-slate-700/50 bg-[#090D16]/95 backdrop-blur-[12px]">
+    <div className="min-h-screen bg-[#0f172a] text-slate-100">
+      <header className="sticky top-0 z-[99999] border-b border-slate-700/50 bg-[#0f172a]/95 backdrop-blur-[12px]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold text-slate-100 tracking-tight">CRM Console</h1>
             <p className="text-xs text-slate-500 mt-0.5">GLYDN Transport Administration · Absolute Override Authority</p>
           </div>
-          <a href="/admin" className="text-xs text-slate-500 hover:text-amber-400 transition-colors">
+          <a href="/admin" className="text-xs text-slate-500 hover:text-sky-400 transition-colors">
             ← Admin Home
           </a>
         </div>
@@ -430,7 +428,7 @@ export default async function AdminCRMPage({ searchParams }: CRMPageProps) {
                 href={`/admin/crm?tab=${tab.key}`}
                 className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                   safeTab === tab.key
-                    ? 'border-amber-500 text-amber-400'
+                    ? 'border-sky-500 text-sky-400'
                     : 'border-transparent text-slate-500 hover:text-slate-300 hover:border-slate-600'
                 }`}
                 aria-current={safeTab === tab.key ? 'page' : undefined}
@@ -449,7 +447,7 @@ export default async function AdminCRMPage({ searchParams }: CRMPageProps) {
             <div className="flex items-center justify-center h-48">
               <div className="flex gap-1">
                 {[0, 1, 2].map(i => (
-                  <div key={i} className="w-2 h-2 bg-amber-500 rounded-full animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
+                  <div key={i} className="w-2 h-2 bg-sky-500 rounded-full animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
                 ))}
               </div>
             </div>

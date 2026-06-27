@@ -4,47 +4,46 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
+const STAFF_ROLES = ['super', 'lead', 'admin', 'staff'];
+
 export async function GET(req: NextRequest) {
   try {
     const supabase = await createClient();
 
-    // Auth guard updated to secure getUser validation to prevent token tampering
     const { data: { user }, error: sessionError } = await supabase.auth.getUser();
     if (sessionError || !user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const passengerId = req.nextUrl.searchParams.get('passengerId');
+    const requestedCruiserId = req.nextUrl.searchParams.get('cruiserId');
 
-    // Passengers can only fetch their own bookings; admins may query any
-    const { data: profile } = await supabase
+    const { data: profile } = await (supabase as any)
       .from('profiles')
       .select('role')
       .eq('id', user.id)
       .single();
 
-    const isAdmin = profile?.role === 'admin';
-    const targetId = isAdmin && passengerId ? passengerId : user.id;
+    const isStaff = STAFF_ROLES.includes(profile?.role ?? '');
+    const targetId = isStaff && requestedCruiserId ? requestedCruiserId : user.id;
 
-    const { data, error } = await supabase
+    const { data, error } = await (supabase as any)
       .from('bookings')
       .select(`
         id,
         status,
         category,
-        origin_address,
-        destination_address,
-        scheduled_at,
+        origin_label,
+        destination_label,
+        scheduled_departure_at,
         created_at,
-        gross_escrow_kobo,
-        base_fare,
-        surge_bps,
-        is_peak,
-        dispatch_mode,
-        payment_status,
-        driver_id
+        base_fare_pence,
+        total_fare_pence,
+        combined_surge_multiplier,
+        service_tier,
+        deficit_kobo,
+        operator_id
       `)
-      .eq('passenger_id', targetId)
+      .eq('cruiser_id', targetId)
       .order('created_at', { ascending: false })
       .limit(50);
 

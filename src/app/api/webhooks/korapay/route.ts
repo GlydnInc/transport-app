@@ -1,171 +1,182 @@
-// src/app/api/webhooks/korapay/route.ts
+/**
+ * src/app/api/webhooks/korapay/route.ts
+ * Step 19 / U1 — KoraPay webhook handler
+ */
+
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient }              from '@/lib/supabase/server';
-import crypto                        from 'crypto';
+import { createClient } from '@/lib/supabase/server';
+import { parseWebhook, KoraWebhookPayload } from '@/lib/payments/koraPayService';
 
-const KORAPAY_SECRET = process.env.KORAPAY_SECRET_KEY ?? '';
+const WEBHOOK_ENABLED      = process.env.KORAPAY_WEBHOOK_ENABLED === 'true';
+const ENABLE_WALLET_CREDIT = process.env.ENABLE_WALLET_CREDITS   === 'true';
+const ENABLE_AUDIT_LOG     = process.env.ENABLE_AUDIT_LOG         === 'true';
 
-function verifyHmac(rawBody: string, signature: string): boolean {
-  const expected = crypto
-    .createHmac('sha256', KORAPAY_SECRET)
-    .update(rawBody)
-    .digest('hex');
-  // Constant-time comparison to prevent timing attacks
-  return crypto.timingSafeEqual(
-    Buffer.from(expected, 'hex'),
-    Buffer.from(signature.replace('sha256=', ''), 'hex'),
-  );
+function ok(): NextResponse {
+  return NextResponse.json({ received: true }, { status: 200 });
+}
+
+function err(message: string, status = 400): NextResponse {
+  return NextResponse.json({ error: message }, { status });
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const rawBody  = await req.text();
-  const sig      = req.headers.get('x-korapay-signature') ?? '';
+  if (!WEBHOOK_ENABLED) return ok();
 
-  if (!sig || !verifyHmac(rawBody, sig)) {
-    return NextResponse.json({ error: 'INVALID_SIGNATURE' }, { status: 401 });
-  }
-
-  let payload: { event: string; data: Record<string, any> };
+  let body: { event?: string; data?: Record<string, unknown> };
   try {
-    payload = JSON.parse(rawBody);
+    body = await req.json();
   } catch {
-    return NextResponse.json({ error: 'MALFORMED_PAYLOAD' }, { status: 400 });
+    return err('Invalid JSON body');
   }
 
-  const supabase = await createClient();
-  const { event, data } = payload;
+  const signature = req.headers.get('x-korapay-signature') ?? '';
+
+  let payload: KoraWebhookPayload;
+  try {
+    payload = parseWebhook(body, signature);
+  } catch (e: unknown) {
+    const koraErr = e as { code: string; message: string };
+    if (koraErr?.code === 'INVALID_SIGNATURE') {
+      console.warn('[webhook/korapay] invalid signature');
+      return ok();
+    }
+    return err('Webhook parse error');
+  }
+
+  const supabase = createClient();
+  const reference = String(payload.data.reference ?? '');
+  const eventKey  = `${payload.event}:${reference}`;
+
+  // OD9: idempotency_key column may not exist — wrapped in try/catch
+  try {
+    const { data: existing } = await (supabase as any)
+      .from('webhook_events')
+      .select('id, processed_at')
+      .eq('idempotency_key', eventKey)
+      .maybeSingle();
+
+    if (existing?.processed_at) return ok();
+
+    await (supabase as any).from('webhook_events').upsert(
+      {
+        reference,
+        event_type:      payload.event,
+        raw_payload:     payload.data,
+        idempotency_key: eventKey,
+        processed_at:    null,
+      },
+      { onConflict: 'idempotency_key' }
+    );
+  } catch (dedupErr: unknown) {
+    console.warn('[webhook/korapay] dedup unavailable (OD9):', (dedupErr as Error).message);
+  }
 
   try {
-    if (event === 'charge.success') {
-      await handleChargeSuccess(supabase, data);
-    } else if (event === 'transfer.failed') {
-      await handleTransferFailed(supabase, data);
+    switch (payload.event) {
+      case 'charge.success':
+        await handleChargeSuccess(payload.data, supabase);
+        break;
+      case 'disbursement.failed':
+        await handleDisbursementFailed(payload.data, supabase);
+        break;
+      default:
+        console.info('[webhook/korapay] unhandled event:', payload.event);
     }
-    // All other events acknowledged but not processed
-    return NextResponse.json({ received: true });
-  } catch (err: any) {
-    console.error('[korapay-webhook]', err?.message);
-    return NextResponse.json({ error: 'PROCESSING_ERROR' }, { status: 500 });
-  }
-}
 
-// ─── charge.success ──────────────────────────────────────────────────────────
+    try {
+      await (supabase as any)
+        .from('webhook_events')
+        .update({ processed_at: new Date().toISOString() })
+        .eq('idempotency_key', eventKey);
+    } catch { /* OD9 — non-fatal */ }
+
+  } catch (dispatchErr: unknown) {
+    const message = (dispatchErr as Error).message ?? 'dispatch error';
+    console.error('[webhook/korapay] dispatch failed:', message);
+
+    try {
+      await (supabase as any)
+        .from('webhook_events')
+        .update({ processing_error: message })
+        .eq('idempotency_key', eventKey);
+    } catch { /* OD9 — non-fatal */ }
+
+    return ok();
+  }
+
+  return ok();
+}
 
 async function handleChargeSuccess(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  data: Record<string, any>,
+  data: Record<string, unknown>,
+  supabase: ReturnType<typeof createClient>
 ): Promise<void> {
-  const reference: string  = data.reference;
-  const amountNaira: number = data.amount;
-  const amountKobo          = Math.round(amountNaira * 100);
-  const meta: Record<string, any> = data.metadata ?? {};
+  if (!ENABLE_WALLET_CREDIT) return;
 
-  // 1. Locate the pending CREDIT transaction by reference
-  const { data: txRow, error: txErr } = await (supabase as any)
-    .from('transactions')
-    .select('id, user_id, booking_id, status')
-    .eq('reference', reference)
-    .single();
+  const reference    = String(data.reference ?? '');
+  const amount_naira = Number(data.amount ?? 0);
+  // Math.round — safe for supabase-js bigint RPC params (no BigInt serialisation issues)
+  const amount_kobo  = Math.round(amount_naira * 100);
 
-  if (txErr || !txRow) {
-    // Idempotency: already processed or unknown reference
-    throw new Error(`TX_NOT_FOUND: ${reference}`);
+  const metadata = (data.metadata ?? {}) as Record<string, unknown>;
+  const user_id  = String(metadata.user_id ?? '');
+
+  if (!user_id) {
+    throw new Error(`charge.success missing metadata.user_id [ref=${reference}]`);
   }
 
-  if (txRow.status === 'PAID') return; // Already processed — idempotent
-
-  // 2. Credit the wallet balance atomically
-  const { error: walletErr } = await (supabase as any).rpc('credit_rider_wallet', {
-    p_user_id:     txRow.user_id,
-    p_amount_kobo: amountKobo,
-    p_reference:   reference,
+  const { error } = await (supabase as any).rpc('increment_wallet', {
+    p_user_id:     user_id,
+    p_amount_kobo: amount_kobo,
   });
 
-  if (walletErr) throw new Error(`WALLET_CREDIT_FAILED: ${walletErr.message}`);
+  if (error) throw new Error(`WALLET_CREDIT_FAILED: ${error.message} [ref=${reference}]`);
 
-  // 3. Mark transaction as PAID
-  await (supabase as any)
-    .from('transactions')
-    .update({ status: 'PAID', updated_at: new Date().toISOString() })
-    .eq('reference', reference);
-
-  // 4. If this charge was for a booking installment, update booking payment_status
-  const bookingId: string | null = meta.booking_id ?? txRow.booking_id ?? null;
-  if (bookingId) {
-    await reconcileBookingPayment(supabase, bookingId, txRow.user_id);
+  if (ENABLE_AUDIT_LOG) {
+    await (supabase as any).from('audit_log').insert({
+      entity_type:   'wallet',
+      entity_id:     user_id,
+      action:        'wallet_topped_up',
+      actor_user_id: user_id,
+      actor_role:    'cruiser',
+      metadata:      { reference, amount_kobo, source: 'korapay_webhook' },
+    });
   }
 }
 
-// ─── Booking payment reconciliation ─────────────────────────────────────────
-
-async function reconcileBookingPayment(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  bookingId: string,
-  userId: string,
+async function handleDisbursementFailed(
+  data: Record<string, unknown>,
+  supabase: ReturnType<typeof createClient>
 ): Promise<void> {
-  const { data: booking, error: bErr } = await (supabase as any)
-    .from('bookings')
-    .select('id, gross_escrow_kobo, payment_status')
-    .eq('id', bookingId)
-    .single();
+  const reference    = String(data.reference ?? '');
+  const metadata     = (data.metadata ?? {}) as Record<string, unknown>;
+  const operator_id  = String(metadata.operator_id ?? '');
 
-  if (bErr || !booking) return;
-
-  // Sum all PAID CREDIT transactions for this booking
-  const { data: paidTxs } = await (supabase as any)
-    .from('transactions')
-    .select('amount_kobo')
-    .eq('booking_id', bookingId)
-    .eq('user_id', userId)
-    .eq('status', 'PAID')
-    .eq('type', 'CREDIT');
-
-  const totalPaidKobo: number = (paidTxs ?? []).reduce(
-    (sum: number, t: { amount_kobo: number }) => sum + t.amount_kobo,
-    0,
-  );
-
-  // Derive new payment_status based on coverage against gross_escrow_kobo
-  const required: number = booking.gross_escrow_kobo;
-  let newPaymentStatus: string;
-
-  if (totalPaidKobo >= required) {
-    newPaymentStatus = 'PAID';
-  } else if (totalPaidKobo >= Math.round(required * 0.25)) {
-    // ≥25% installment threshold met
-    newPaymentStatus = 'PARTIAL';
-  } else {
-    newPaymentStatus = 'PROCESSING';
+  if (!operator_id) {
+    throw new Error(`disbursement.failed missing metadata.operator_id [ref=${reference}]`);
   }
 
-  if (newPaymentStatus !== booking.payment_status) {
-    await (supabase as any)
-      .from('bookings')
-      .update({ payment_status: newPaymentStatus, updated_at: new Date().toISOString() })
-      .eq('id', bookingId);
-  }
-}
+  const amount_naira = Number(data.amount ?? 0);
+  const fee_naira    = Number(data.fee    ?? 0);
+  // Math.round — safe for supabase-js bigint RPC params
+  const total_kobo   = Math.round((amount_naira + fee_naira) * 100);
 
-// ─── transfer.failed ─────────────────────────────────────────────────────────
-
-async function handleTransferFailed(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  data: Record<string, any>,
-): Promise<void> {
-  const reference: string     = data.reference;
-  const amountNaira: number   = data.amount ?? 0;
-  const feeNaira: number      = data.fee ?? 0;
-  const totalReturnKobo       = Math.round((amountNaira + feeNaira) * 100);
-  const driverId: string | null = data.metadata?.driver_id ?? null;
-
-  if (!driverId) return; // Not a driver withdrawal — skip
-
-  // Reverse the debit lock via existing RPC
-  const { error } = await (supabase as any).rpc('reverse_driver_withdrawal_debit', {
-    p_reference:             reference,
-    p_driver_id:             driverId,
-    p_total_returned_kobo:   totalReturnKobo,
+  const { error } = await (supabase as any).rpc('reverse_operator_withdrawal_debit', {
+    p_reference:           reference,
+    p_operator_id:         operator_id,
+    p_total_returned_kobo: total_kobo,
   });
 
-  if (error) throw new Error(`REVERSAL_FAILED: ${error.message}`);
+  if (error) throw new Error(`WITHDRAWAL_REVERSAL_FAILED: ${error.message} [ref=${reference}]`);
+
+  if (ENABLE_AUDIT_LOG) {
+    await (supabase as any).from('audit_log').insert({
+      entity_type:   'wallet',
+      entity_id:     operator_id,
+      action:        'withdrawal_reversed',
+      actor_user_id: operator_id,
+      actor_role:    'operator',
+      metadata:      { reference, total_kobo, source: 'korapay_webhook' },
+    });
+  }
 }

@@ -25,7 +25,7 @@ export interface LedgerEntry {
   transactionType:   string;
   amountKobo:        number;
   balanceAfterKobo:  number;
-  bookingId:         string | null | undefined; // nullable from DB; undefined when absent
+  bookingId:         string | null | undefined;
 }
 
 type TabKey       = 'bookings' | 'transactions';
@@ -59,20 +59,20 @@ function formatDateTime(iso: string): string {
   });
 }
 
-// ─── STYLE MAPS ───────────────────────────────────────────────────────────────
+// ─── STYLE MAPS (sky/slate palette — amber/orange/yellow purged) ─────────────
 
 const BOOKING_STATUS_STYLES: Record<string, string> = {
-  CONFIRMED:   'bg-green-900/30  text-green-400  border-green-800',
-  PENDING:     'bg-yellow-900/30 text-yellow-400 border-yellow-800',
-  CANCELLED:   'bg-red-900/30    text-red-400    border-red-800',
-  COMPLETED:   'bg-blue-900/30   text-blue-400   border-blue-800',
-  IN_PROGRESS: 'bg-amber-900/30  text-amber-400  border-amber-800',
-  DISPUTED:    'bg-orange-900/30 text-orange-400 border-orange-800',
+  CONFIRMED:   'bg-green-900/30 text-green-400 border-green-800',
+  PENDING:     'bg-sky-900/30   text-sky-400   border-sky-800',
+  CANCELLED:   'bg-red-900/30   text-red-400   border-red-800',
+  COMPLETED:   'bg-blue-900/30  text-blue-400  border-blue-800',
+  IN_PROGRESS: 'bg-sky-900/30   text-sky-400   border-sky-800',
+  DISPUTED:    'bg-slate-800/60 text-slate-300 border-slate-600',
 };
 
 const PAYMENT_STATUS_STYLES: Record<string, string> = {
   PAID:       'text-green-400',
-  UNPAID:     'text-yellow-400',
+  UNPAID:     'text-sky-400',
   PROCESSING: 'text-blue-400',
   FAILED:     'text-red-400',
   REFUNDED:   'text-slate-400',
@@ -253,7 +253,7 @@ function BookingCard({ booking, onCancelled }: BookingCardProps): JSX.Element {
       {booking.booking_status === 'PENDING' && booking.payment_status === 'FAILED' && (
         <a
           href="/rider/booking"
-          className="block w-full text-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-[#090d16] hover:bg-amber-400 transition-colors"
+          className="block w-full text-center rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-400 transition-colors"
         >
           Retry Payment
         </a>
@@ -346,7 +346,7 @@ export default function BookingHistoryShell({
             onClick={() => setTab(t)}
             className={`px-4 py-2.5 text-sm font-medium capitalize transition-colors border-b-2 -mb-px ${
               tab === t
-                ? 'border-amber-500 text-amber-400'
+                ? 'border-sky-400 text-sky-400'
                 : 'border-transparent text-slate-500 hover:text-slate-300'
             }`}
           >
@@ -368,7 +368,7 @@ export default function BookingHistoryShell({
                 onClick={() => setFilter(s)}
                 className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                   filter === s
-                    ? 'border-amber-500 bg-amber-500/10 text-amber-400'
+                    ? 'border-sky-500 bg-sky-500/10 text-sky-400'
                     : 'border-slate-700 bg-[#131926] text-slate-400 hover:border-slate-500'
                 }`}
               >
@@ -388,7 +388,7 @@ export default function BookingHistoryShell({
               </p>
               <a
                 href="/rider/booking"
-                className="inline-block rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-[#090d16] hover:bg-amber-400 transition-colors"
+                className="inline-block rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400 transition-colors"
               >
                 Schedule a Cruise
               </a>
