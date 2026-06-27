@@ -839,12 +839,15 @@ export default function LandingPage() {
               />
 
               {/* REAL LEAFLET MAP — inline between BOARDING POINT and DESTINATION */}
+              {/* FIX: origin now falls back to selected city's coords when no
+                  Boarding Point typed yet — "Change City" now actually moves
+                  the map instead of only updating the header/booking-card label. */}
               <div className="rounded-sm overflow-hidden border" style={{ borderColor: bd }}>
                 <LiveMap
                   dark={dark}
-                  origin={boardCoords}
+                  origin={boardCoords ?? [city.lat, city.lng]}
                   destination={destCoords}
-                  originLabel={boarding}
+                  originLabel={boarding || city.name}
                   destinationLabel={dest}
                   height={200}
                 />

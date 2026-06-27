@@ -1,11 +1,7 @@
-// src/app/api/geocode/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 
-const NOMINATIM = 'https://nominatim.openstreetmap.org';
-const HEADERS = {
-  'Accept-Language': 'en',
-  'User-Agent': 'Glydn/1.0 contact@glydn.live',
-};
+const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_KEY ?? '';
+const MAPTILER_GEOCODING = 'https://api.maptiler.com/geocoding';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
@@ -14,42 +10,47 @@ export async function GET(req: NextRequest) {
   const lng = searchParams.get('lng');
 
   try {
+    // Reverse geocode — current-location lookup
     if (lat && lng) {
       const resp = await fetch(
-        `${NOMINATIM}/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1`,
-        { headers: HEADERS },
+        `${MAPTILER_GEOCODING}/${lng},${lat}.json?key=${MAPTILER_KEY}&language=en`
       );
       if (!resp.ok) return NextResponse.json({ error: 'External engine error' }, { status: 502 });
       const data = await resp.json();
-      return NextResponse.json({ results: [normalise(data)] });
+      return NextResponse.json({ results: (data.features ?? []).map(normalise) });
     }
 
     if (!q) return NextResponse.json({ error: 'Search query token missing' }, { status: 400 });
 
-    // Bias toward Lagos (Nigeria) with viewbox to prioritise local results
+    // Forward geocode — address/place search, biased to Nigeria, no hard bound
+    // (proximity bias keeps results near Lagos without excluding the rest of the country)
+    const LAGOS_LNG = 3.3792;
+    const LAGOS_LAT = 6.5244;
     const resp = await fetch(
-      `${NOMINATIM}/search?q=${encodeURIComponent(q)}&format=json&addressdetails=1` +
-      `&countrycodes=ng&limit=8&viewbox=2.6,7.1,4.4,5.9&bounded=0`,
-      { headers: HEADERS },
+      `${MAPTILER_GEOCODING}/${encodeURIComponent(q)}.json` +
+      `?key=${MAPTILER_KEY}&language=en&country=ng&limit=10` +
+      `&proximity=${LAGOS_LNG},${LAGOS_LAT}`
     );
     if (!resp.ok) return NextResponse.json({ error: 'External matching failed' }, { status: 502 });
-    const data: any[] = await resp.json();
-    return NextResponse.json({ results: data.map(normalise) });
+    const data = await resp.json();
+    return NextResponse.json({ results: (data.features ?? []).map(normalise) });
   } catch {
     return NextResponse.json({ error: 'Geocode runtime crash' }, { status: 500 });
   }
 }
 
-function normalise(r: any) {
+function normalise(f: any) {
+  const [lng, lat] = f.center ?? [null, null];
+  const ctx = f.context ?? [];
   return {
-    // page.tsx LocationInput reads .place_name — must match
-    place_name:  r.display_name,
-    lat:         parseFloat(r.lat),
-    lng:         parseFloat(r.lon),
-    confidence:  r.importance ? parseFloat(r.importance) : 0.5,
-    source:      'nominatim',
-    postcode:    r.address?.postcode    ?? null,
-    city:        r.address?.city ?? r.address?.town ?? r.address?.village ?? null,
-    country:     r.address?.country     ?? null,
+    // page.tsx LocationInput reads .place_name — must match (unchanged contract)
+    place_name: f.place_name ?? f.text ?? '',
+    lat,
+    lng,
+    confidence: typeof f.relevance === 'number' ? f.relevance : 0.5,
+    source: 'maptiler',
+    postcode: ctx.find((c: any) => c.id?.startsWith('postal_code'))?.text ?? null,
+    city: ctx.find((c: any) => c.id?.startsWith('place') || c.id?.startsWith('municipality'))?.text ?? null,
+    country: ctx.find((c: any) => c.id?.startsWith('country'))?.text ?? null,
   };
 }
