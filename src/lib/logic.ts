@@ -1,6 +1,6 @@
 /**
  * logic.ts
- * ETA Engine for Flight-Style Transport System
+ * ETA Engine for GLYDN Cruise
  *
  * Location: src/lib/logic.ts
  */
@@ -25,16 +25,16 @@ export interface BusStop {
   dwellTimeSeconds: number;
 }
 
-export interface StreetPickup {
+export interface BoardingPoint {
   address: string;
   coordinates: Coordinates;
   walkMetresToJunction: number;
 }
 
 export interface RouteStop {
-  type: "BUS_STOP" | "STREET_PICKUP";
+  type: "BUS_STOP" | "BOARDING_POINT";
   busStop?: BusStop;
-  streetPickup?: StreetPickup;
+  boardingPoint?: BoardingPoint;
   estimatedArrival?: string;
 }
 
@@ -68,7 +68,7 @@ export interface ETAResult {
   departureISO: string;
   stopETAs: StopETA[];
   confidence: "HIGH" | "MEDIUM" | "LOW";
-  flightCode: string;
+  cruiseCode: string;
 }
 
 // ─────────────────────────────────────────────
@@ -102,7 +102,8 @@ const WEATHER_CONFIDENCE: Record<WeatherCondition, "HIGH" | "MEDIUM" | "LOW"> = 
   SNOW: "LOW",
 };
 
-const CURVY_PICKUP_OVERHEAD_SECONDS = 90;
+// Extra overhead seconds per BOARDING_POINT stop on CURVY routes
+const CURVY_BOARDING_OVERHEAD_SECONDS = 90;
 
 // ─────────────────────────────────────────────
 // UTILITIES
@@ -114,7 +115,7 @@ function toRad(degrees: number): number {
 
 export function haversineDistanceKm(a: Coordinates, b: Coordinates): number {
   if (!a?.lat || !b?.lat || !a?.lng || !b?.lng) return 0;
-  const R = 6371; 
+  const R = 6371;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
   const sinDLat = Math.sin(dLat / 2);
@@ -125,12 +126,13 @@ export function haversineDistanceKm(a: Coordinates, b: Coordinates): number {
   return R * 2 * Math.atan2(Math.sqrt(chord), Math.sqrt(1 - chord));
 }
 
-function curvyPickupExtraKm(stop: RouteStop): number {
-  if (stop.type !== "STREET_PICKUP" || !stop.streetPickup) return 0;
-  return (stop.streetPickup.walkMetresToJunction * 2) / 1000;
+function curvyBoardingExtraKm(stop: RouteStop): number {
+  if (stop.type !== "BOARDING_POINT" || !stop.boardingPoint) return 0;
+  // Round-trip detour distance for off-junction boarding points
+  return (stop.boardingPoint.walkMetresToJunction * 2) / 1000;
 }
 
-function generateFlightCode(routeType: RouteType): string {
+function generateCruiseCode(routeType: RouteType): string {
   const prefix = routeType === "LINEAR" ? "LIN" : "CRV";
   const num = Math.floor(1000 + Math.random() * 9000);
   return `TS-${prefix}-${num}`;
@@ -141,11 +143,12 @@ function segmentMinutes(
   traffic: TrafficLevel,
   weather: WeatherCondition,
   routeType: RouteType,
-  pickupOverheadSeconds: number = 0
+  overheadSeconds: number = 0
 ): number {
   const rawMinutes = (distanceKm / BASE_SPEED_KMH) * 60;
   const adjusted = rawMinutes * TRAFFIC_MULTIPLIERS[traffic] * WEATHER_MULTIPLIERS[weather];
-  const overheadMinutes = pickupOverheadSeconds / 60;
+  const overheadMinutes = overheadSeconds / 60;
+  // CURVY routes incur an 8% path-complexity penalty per segment
   const curvyPenalty = routeType === "CURVY" ? rawMinutes * 0.08 : 0;
   return adjusted + overheadMinutes + curvyPenalty;
 }
@@ -165,16 +168,18 @@ export function calculateETA(request: ETARequest): ETAResult {
     departureTime = new Date(),
   } = request;
 
+  // LINEAR routes do not permit off-junction boarding points
   if (routeType === "LINEAR") {
-    const invalid = stops.find((s) => s.type === "STREET_PICKUP");
+    const invalid = stops.find((s) => s.type === "BOARDING_POINT");
     if (invalid) throw new Error("LINEAR routes only allow BUS_STOP waypoints.");
   }
 
-  // Waypoints built inside function scope
   const waypoints: Coordinates[] = [
     origin,
     ...(stops || []).map((s) =>
-      s.type === "BUS_STOP" ? s.busStop!.coordinates : s.streetPickup!.coordinates
+      s.type === "BUS_STOP"
+        ? s.busStop!.coordinates
+        : s.boardingPoint!.coordinates
     ),
     destination,
   ];
@@ -184,8 +189,8 @@ export function calculateETA(request: ETARequest): ETAResult {
 
   for (let i = 0; i < waypoints.length - 1; i++) {
     const base = haversineDistanceKm(waypoints[i], waypoints[i + 1]);
-    const stop = stops[i]; 
-    const extra = stop ? curvyPickupExtraKm(stop) : 0;
+    const stop = stops[i];
+    const extra = stop ? curvyBoardingExtraKm(stop) : 0;
     const segDist = base + extra;
     segmentDistances.push(segDist);
     totalDistanceKm += segDist;
@@ -201,17 +206,28 @@ export function calculateETA(request: ETARequest): ETAResult {
     if (stop) {
       if (stop.type === "BUS_STOP" && stop.busStop) {
         overheadSeconds = stop.busStop.dwellTimeSeconds;
-      } else if (stop.type === "STREET_PICKUP") {
-        overheadSeconds = CURVY_PICKUP_OVERHEAD_SECONDS;
+      } else if (stop.type === "BOARDING_POINT") {
+        overheadSeconds = CURVY_BOARDING_OVERHEAD_SECONDS;
       }
     }
 
-    const segMins = segmentMinutes(segmentDistances[i], traffic, weather, routeType, overheadSeconds);
+    const segMins = segmentMinutes(
+      segmentDistances[i],
+      traffic,
+      weather,
+      routeType,
+      overheadSeconds
+    );
     cumulativeMinutes += segMins;
 
     if (stop) {
-      const arrivalDate = new Date(departureTime.getTime() + cumulativeMinutes * 60_000);
-      const stopName = stop.type === "BUS_STOP" ? stop.busStop!.name : stop.streetPickup!.address;
+      const arrivalDate = new Date(
+        departureTime.getTime() + cumulativeMinutes * 60_000
+      );
+      const stopName =
+        stop.type === "BUS_STOP"
+          ? stop.busStop!.name
+          : stop.boardingPoint!.address;
 
       stopETAs.push({
         stopIndex: i,
@@ -224,20 +240,26 @@ export function calculateETA(request: ETARequest): ETAResult {
   }
 
   const baseDurationMinutes = (totalDistanceKm / BASE_SPEED_KMH) * 60;
-  const arrivalDate = new Date(departureTime.getTime() + cumulativeMinutes * 60_000);
+  const arrivalDate = new Date(
+    departureTime.getTime() + cumulativeMinutes * 60_000
+  );
 
   return {
     routeType,
     totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
     baseDurationMinutes: Math.round(baseDurationMinutes),
     adjustedDurationMinutes: Math.round(cumulativeMinutes),
-    trafficDelayMinutes: Math.round(baseDurationMinutes * (TRAFFIC_MULTIPLIERS[traffic] - 1)),
-    weatherDelayMinutes: Math.round(baseDurationMinutes * (WEATHER_MULTIPLIERS[weather] - 1)),
+    trafficDelayMinutes: Math.round(
+      baseDurationMinutes * (TRAFFIC_MULTIPLIERS[traffic] - 1)
+    ),
+    weatherDelayMinutes: Math.round(
+      baseDurationMinutes * (WEATHER_MULTIPLIERS[weather] - 1)
+    ),
     estimatedArrivalISO: arrivalDate.toISOString(),
     departureISO: departureTime.toISOString(),
     stopETAs,
     confidence: traffic === "GRIDLOCK" ? "LOW" : WEATHER_CONFIDENCE[weather],
-    flightCode: generateFlightCode(routeType),
+    cruiseCode: generateCruiseCode(routeType),
   };
 }
 
@@ -246,7 +268,10 @@ export function calculateETA(request: ETARequest): ETAResult {
 // ─────────────────────────────────────────────
 
 export function formatETA(isoString: string): string {
-  return new Date(isoString).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return new Date(isoString).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function formatDuration(minutes: number): string {

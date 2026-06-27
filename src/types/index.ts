@@ -1,7 +1,7 @@
 // ─── CORE ENUMS & TYPES ───
 export type Role = "SUPER_ADMIN" | "ADMIN" | "SUPPORT" | "VIEWER";
 export type UserStatus = "ACTIVE" | "SUSPENDED" | "PENDING" | "BANNED" | "OFFLINE";
-export type UserType = "PASSENGER" | "DRIVER" | "OPERATOR" | "STAFF";
+export type UserType = "CRUISER" | "OPERATOR" | "STAFF";
 export type LoyaltyClass = "BRONZE" | "SILVER" | "GOLD" | "DIAMOND" | "PLATINUM";
 export type TierTarget = LoyaltyClass | "ALL";
 export type TelemetrySeverity = "INFO" | "WARN" | "ERROR" | "CRITICAL";

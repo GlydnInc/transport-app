@@ -9,25 +9,25 @@ export const dynamic = 'force-dynamic';
 
 export default async function BookingsPage() {
   const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user?.id) redirect('/login');
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.id) redirect('/login');
 
   return (
-    <main className="min-h-screen bg-[#090D16] text-slate-100">
-      <header className="sticky top-0 z-30 bg-[#090D16]/90 backdrop-blur border-b border-neutral-800 px-4 py-3 flex items-center justify-between">
+    <main className="min-h-screen bg-[#0f172a] text-slate-100">
+      <header className="sticky top-0 z-30 bg-[#0f172a]/90 backdrop-blur border-b border-[#334155] px-4 py-3 flex items-center justify-between">
         <span className="font-mono text-xs uppercase tracking-widest text-slate-300">
-          My Bookings
+          My Reservations
         </span>
         <Link
           href="/bookings/new"
-          className="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 font-mono text-[10px] uppercase tracking-widest px-3 py-1.5 rounded transition-colors"
+          className="flex items-center gap-1.5 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 font-mono text-[10px] uppercase tracking-widest px-3 py-1.5 rounded transition-colors"
         >
           <Plus className="h-3 w-3" />
-          New Booking
+          New Reservation
         </Link>
       </header>
       <div className="max-w-2xl mx-auto px-4 py-6">
-        <BookingsList passengerId={session.user.id} />
+        <BookingsList cruiserId={user.id} />
       </div>
     </main>
   );

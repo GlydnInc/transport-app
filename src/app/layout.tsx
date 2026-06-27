@@ -8,12 +8,18 @@ const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: 'GLYDN',
-  description: 'Premium pre-booking transport ecosystem',
+  description: 'Flight-style intercity cruise network',
+  manifest: '/manifest.json',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#0f172a" />
+        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+      </head>
       <body className={`${inter.className} bg-[#030712] text-slate-300 antialiased`}>
         <ServiceWorkerMount />
         {children}

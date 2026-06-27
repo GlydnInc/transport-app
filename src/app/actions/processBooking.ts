@@ -17,17 +17,15 @@ import type { VehicleClass } from '@/lib/pricingEngine';
 
 export type { BookingSubCategory, ProcessBookingInput, ProcessBookingResult };
 
-// ─── PEAK HOURS (GLYDN-defined) ───────────────────────────────────────────────
 function isPeakHour(date: Date): boolean {
   const h = date.getUTCHours() + 1; // UTC+1 Lagos
   return (h >= 6 && h < 10) || (h >= 16 && h < 21);
 }
 
-// ─── BOOK A CRUISE ────────────────────────────────────────────────────────────
 export async function processBooking(
   input: ProcessBookingInput,
 ): Promise<ProcessBookingResult> {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -74,11 +72,10 @@ export async function processBooking(
       (BigInt(fare.grandTotalKobo) * platformFeeBps) / 10000n
     );
 
-    // Pre-migration column names: _pence suffix = legacy naming; values are Kobo.
-    const { data: booking, error: insertError } = await supabase
+    const { data: booking, error: insertError } = await (supabase as any)
       .from('bookings')
       .insert({
-        rider_id:             user.id,
+        cruiser_id:            user.id, // FIX: was rider_id (non-existent column)
         origin_label:         input.origin_address,
         destination_label:    input.destination_address,
         estimated_distance_m: input.distanceM,
@@ -109,11 +106,10 @@ export async function processBooking(
   }
 }
 
-// ─── CANCEL A CRUISE ──────────────────────────────────────────────────────────
 export async function cancelBooking(
   bookingId: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -135,12 +131,11 @@ export async function cancelBooking(
     return { success: false, error: 'Authentication required.' };
   }
 
-  // Only allow cancellation of own bookings in PENDING or CONFIRMED state
-  const { error } = await supabase
+  const { error } = await (supabase as any)
     .from('bookings')
     .update({ status: 'CANCELLED' })
     .eq('id', bookingId)
-    .eq('rider_id', user.id)
+    .eq('cruiser_id', user.id) // FIX: was rider_id
     .in('status', ['PENDING', 'CONFIRMED']);
 
   if (error) {

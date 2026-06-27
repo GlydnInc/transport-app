@@ -9,7 +9,7 @@ const supabase = createClient(
 );
 
 export interface TelemetryPacket {
-  driver_id: string;
+  operator_id: string;
   vehicle_id: string;
   asset_id: string;
   latitude: number;
@@ -22,7 +22,6 @@ export interface TelemetryPacket {
 export type TelemetryMap = Map<string, TelemetryPacket>;
 
 export type ConnectionMode = "realtime" | "polling" | "connecting" | "disconnected";
-
 export interface TelemetryStreamState {
   vehicles: TelemetryMap;
   mode: ConnectionMode;
@@ -114,8 +113,8 @@ export function useTelemetryStream(
       if (!mountedRef.current) return;
       try {
         let query = supabase
-          .from("driver_telemetry")
-          .select("driver_id,vehicle_id,asset_id,latitude,longitude,bearing,speed,updated_at")
+          .from("operator_telemetry")
+          .select("operator_id,vehicle_id,asset_id,latitude,longitude,bearing,speed,updated_at")
           .order("updated_at", { ascending: false });
 
         if (assetId) {
@@ -162,7 +161,6 @@ export function useTelemetryStream(
     }
 
     const channelName = assetId ? `telemetry:asset:${assetId}` : "telemetry:global";
-
     const channel = supabase.channel(channelName, {
       config: { broadcast: { ack: false }, presence: { key: "" } },
     });
@@ -173,7 +171,7 @@ export function useTelemetryStream(
         {
           event: "*",
           schema: "public",
-          table: "driver_telemetry",
+          table: "operator_telemetry",
           ...(assetId ? { filter: `asset_id=eq.${assetId}` } : {}),
         },
         (payload) => {
@@ -197,7 +195,7 @@ export function useTelemetryStream(
           modeRef.current = "disconnected";
           setState((prev) => ({ ...prev, mode: "disconnected" }));
           startPolling();
-          
+
           setTimeout(() => {
             if (mountedRef.current) setupRealtime();
           }, 8_000);

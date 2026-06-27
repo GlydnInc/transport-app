@@ -13,7 +13,6 @@ export default async function CRMOverviewPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/crm/login');
 
-  // Summary counts
   const [cruisersRes, operatorsRes, bookingsRes, ticketsRes] = await Promise.all([
     (supabase as any).from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'rider'),
     (supabase as any).from('profiles').select('id', { count: 'exact', head: true }).eq('is_driver', true),
@@ -35,12 +34,12 @@ export default async function CRMOverviewPage() {
   const priorityCount  = bookingRows.filter(b => b.service_tier === 'PRIORITY').length;
 
   const kpis = [
-    { label: 'Total Cruisers',     value: totalCruisers.toString(),  color: 'text-sky-400',     icon: '👤' },
-    { label: 'Total Operators',    value: totalOperators.toString(), color: 'text-emerald-400', icon: '🧑‍✈️' },
-    { label: 'Open Tickets',       value: openTickets.toString(),    color: 'text-rose-400',    icon: '🎫' },
-    { label: 'Priority Cruises',   value: priorityCount.toString(),  color: 'text-amber-400',   icon: '★' },
-    { label: 'Total Revenue',      value: koboToNaira(totalRevKobo), color: 'text-emerald-400', icon: '₦' },
-    { label: 'Outstanding Deficit',value: koboToNaira(totalDeficit), color: 'text-rose-400',    icon: '⚠' },
+    { label: 'Total Cruisers',      value: totalCruisers.toString(),  color: 'text-sky-400',     icon: '👤' },
+    { label: 'Total Operators',     value: totalOperators.toString(), color: 'text-emerald-400', icon: '🧑‍✈️' },
+    { label: 'Open Tickets',        value: openTickets.toString(),    color: 'text-rose-400',    icon: '🎫' },
+    { label: 'Priority Cruises',    value: priorityCount.toString(),  color: 'text-blue-400',    icon: '★' },
+    { label: 'Total Revenue',       value: koboToNaira(totalRevKobo), color: 'text-emerald-400', icon: '₦' },
+    { label: 'Outstanding Deficit', value: koboToNaira(totalDeficit), color: 'text-rose-400',    icon: '⚠' },
   ];
 
   const quickLinks = [
@@ -59,7 +58,6 @@ export default async function CRMOverviewPage() {
         <p className="text-xs text-slate-500 mt-0.5">Customer & Operator relationship management · GLYDN</p>
       </div>
 
-      {/* KPI grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {kpis.map(k => (
           <div key={k.label} className="rounded-xl border border-slate-700/50 bg-slate-800/40 px-4 py-3">
@@ -72,15 +70,14 @@ export default async function CRMOverviewPage() {
         ))}
       </div>
 
-      {/* Quick links */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {quickLinks.map(l => (
           <a
             key={l.href}
             href={l.href}
-            className="rounded-xl border border-slate-700/50 bg-slate-800/30 hover:bg-slate-800/60 hover:border-amber-500/30 p-4 transition-all group"
+            className="rounded-xl border border-slate-700/50 bg-slate-800/30 hover:bg-slate-800/60 hover:border-sky-500/30 p-4 transition-all group"
           >
-            <p className="text-sm font-semibold text-slate-200 group-hover:text-amber-400 transition-colors">{l.label}</p>
+            <p className="text-sm font-semibold text-slate-200 group-hover:text-sky-400 transition-colors">{l.label}</p>
             <p className="text-xs text-slate-500 mt-0.5">{l.desc}</p>
           </a>
         ))}

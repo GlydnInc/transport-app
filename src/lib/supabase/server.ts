@@ -8,7 +8,7 @@ import { cookies }            from 'next/headers';
 // @/types/supabase does not exist in this project — client is untyped.
 // All table access uses (supabase as any) at call sites.
 export async function createClient() {
-  const cookieStore = await cookies();
+  const cookieStore = cookies();
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

@@ -5,9 +5,9 @@ import { createClient } from '@/lib/supabase/client';
 
 interface EmergencyContact {
   id: string;
-  profile_id: string;
-  contact_name: string;
-  contact_phone: string;
+  cruiser_id: string;
+  name: string;
+  phone: string;
   relationship: string;
   is_primary: boolean;
   notified_at: string | null;
@@ -15,15 +15,19 @@ interface EmergencyContact {
 
 interface SosEscalation {
   id: string;
-  profile_id: string;
+  cruiser_id: string;
+  cruise_id: string | null;
   booking_id: string | null;
-  lat: number | null;
-  lng: number | null;
-  speed_kmh: number | null;
-  triggered_at: string;
+  escalation_type: string;
   status: 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED' | 'FALSE_ALARM';
-  escalation_level: 1 | 2 | 3;
+  metadata: {
+    lat?: number | null;
+    lng?: number | null;
+    speed_kmh?: number | null;
+    escalation_level?: 1 | 2 | 3;
+  };
   contacts_notified: number;
+  created_at: string;
 }
 
 type SOSPhase =
@@ -36,8 +40,9 @@ type SOSPhase =
   | 'ERROR';
 
 interface RiderSOSButtonProps {
-  passengerId: string;
+  cruiserId: string;
   bookingId?: string;
+  cruiseId?: string;
   currentLat?: number;
   currentLng?: number;
   currentSpeedKmh?: number;
@@ -114,11 +119,11 @@ function ContactBadge({
           notified ? 'bg-emerald-900/80 text-emerald-300' : 'bg-slate-800 text-slate-500'
         }`}
       >
-        {contact.contact_name.charAt(0).toUpperCase()}
+        {contact.name.charAt(0).toUpperCase()}
       </div>
       <div className="min-w-0">
         <p className={`text-[11px] font-mono truncate ${notified ? 'text-emerald-300' : 'text-slate-400'}`}>
-          {contact.contact_name}
+          {contact.name}
         </p>
         <p className="text-[10px] text-slate-600">{contact.relationship}</p>
       </div>
@@ -136,8 +141,9 @@ function ContactBadge({
 }
 
 export default function RiderSOSButton({
-  passengerId,
+  cruiserId,
   bookingId,
+  cruiseId,
   currentLat,
   currentLng,
   currentSpeedKmh,
@@ -162,8 +168,8 @@ export default function RiderSOSButton({
   const loadContacts = useCallback(async () => {
     const { data, error } = await supabase
       .from('emergency_contacts' as any)
-      .select('id, profile_id, contact_name, contact_phone, relationship, is_primary, notified_at')
-      .eq('profile_id', passengerId)
+      .select('id, cruiser_id, name, phone, relationship, is_primary, notified_at')
+      .eq('cruiser_id', cruiserId)
       .order('is_primary', { ascending: false });
 
     if (error) {
@@ -174,14 +180,14 @@ export default function RiderSOSButton({
     const list = (data ?? []) as unknown as EmergencyContact[];
     setContacts(list);
     setContactsReady(list.length >= MIN_CONTACTS_REQUIRED);
-  }, [supabase, passengerId]);
+  }, [supabase, cruiserId]);
 
   useEffect(() => { loadContacts(); }, [loadContacts]);
 
   useEffect(() => {
     if (phase === 'ACTIVE' && escalation) {
       elapsedIntervalRef.current = setInterval(() => {
-        setElapsedStr(elapsed(escalation.triggered_at));
+        setElapsedStr(elapsed(escalation.created_at));
       }, 1000);
     } else {
       if (elapsedIntervalRef.current) clearInterval(elapsedIntervalRef.current);
@@ -251,15 +257,18 @@ export default function RiderSOSButton({
       const { data, error } = await supabase
         .from('sos_escalations' as any)
         .insert({
-          profile_id:     passengerId,
-          booking_id:     bookingId ?? null,
-          lat:            currentLat ?? null,
-          lng:            currentLng ?? null,
-          speed_kmh:      currentSpeedKmh ?? null,
-          status:         'ACTIVE',
-          escalation_level: 1,
+          cruiser_id:        cruiserId,
+          cruise_id:         cruiseId ?? null,
+          booking_id:        bookingId ?? null,
+          escalation_type:   'MANUAL_TRIGGER',
+          status:            'ACTIVE',
           contacts_notified: 0,
-          triggered_at:   new Date().toISOString(),
+          metadata: {
+            lat: currentLat ?? null,
+            lng: currentLng ?? null,
+            speed_kmh: currentSpeedKmh ?? null,
+            escalation_level: 1,
+          },
         })
         .select()
         .single();
@@ -274,7 +283,9 @@ export default function RiderSOSButton({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           escalation_id: esc.id,
-          passenger_id:  passengerId,
+          cruiser_id:    cruiserId,
+          cruise_id:     cruiseId,
+          booking_id:    bookingId,
           lat:           currentLat,
           lng:           currentLng,
         }),
@@ -292,7 +303,7 @@ export default function RiderSOSButton({
       setPhase('ERROR');
       setErrorMsg(err instanceof Error ? err.message : 'SOS broadcast failed. Call 112 immediately.');
     }
-  }, [supabase, passengerId, bookingId, currentLat, currentLng, currentSpeedKmh, onSOSActivated]);
+  }, [supabase, cruiserId, cruiseId, bookingId, currentLat, currentLng, currentSpeedKmh, onSOSActivated]);
 
   const resolveSOSLocal = useCallback(async () => {
     if (!escalation || phase !== 'ACTIVE') return;
@@ -327,6 +338,8 @@ export default function RiderSOSButton({
   const isResolving    = phase === 'RESOLVING';
   const isError        = phase === 'ERROR';
   const isIdle         = phase === 'IDLE';
+
+  const escalationLevel = escalation?.metadata?.escalation_level ?? 1;
 
   return (
     <div
@@ -406,7 +419,7 @@ export default function RiderSOSButton({
                 <path d="M9 12l2 2 4-4" stroke={isArming ? '#f87171' : '#ef4444'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               <span className={`text-[10px] font-mono font-semibold tracking-wider ${isArming ? 'text-red-400' : 'text-red-600'}`}>
-                {isBroadcasting ? '...' : isArming ? `${Math.ceil((1 - armProgress) * (armDurationMs / 1000))}s` : 'SOS'}
+                {isBroadcasting ? '...' : isArming ? `${Math.ceil((1 - armProgress)* (armDurationMs / 1000))}s` : 'SOS'}
               </span>
             </button>
           </div>
@@ -448,7 +461,7 @@ export default function RiderSOSButton({
                 <div
                   key={lvl}
                   className={`h-2 w-6 rounded-sm ${
-                    lvl <= (escalation.escalation_level ?? 1)
+                    lvl <= escalationLevel
                       ? 'bg-red-500'
                       : 'bg-slate-800'
                   }`}
@@ -456,8 +469,8 @@ export default function RiderSOSButton({
               ))}
             </div>
             <span className="text-[10px] text-slate-500">{
-              escalation.escalation_level === 1 ? 'Contacts notified'
-              : escalation.escalation_level === 2 ? 'Admin dispatched'
+              escalationLevel === 1 ? 'Contacts notified'
+              : escalationLevel === 2 ? 'Admin dispatched'
               : 'Emergency services alerted'
             }</span>
           </div>
