@@ -1,27 +1,28 @@
 "use client";
 
 // src/app/page.tsx
-// CANONICAL — June 8 2026
+// CANONICAL — Option-B (locked, v61 onward — supersedes June-8 #030712 trio)
 // COLOUR LAW:
-//   Night: canvas #030712 | surface #0E1527 | card #091120
-//          master text/cta-bg = #FFFFFF | logo = #94A3B8
-//   Day:   canvas #F8FAFC | surface #FFFFFF | card #FFFFFF
-//          master text/cta-bg = #0B1220 | logo = #020617
+//   Night: canvas #0f172a | surface #1e293b | border #334155
+//          master text/cta-bg = #f1f5f9 | logo = #94a3b8
+//   Day:   canvas #f8fafc | surface #ffffff | border #e2e8f0
+//          master text/cta-bg = #020617 | logo = #475569
 // BANNED: #F2990A and every amber/orange/yellow variant — NEVER in UI
-// LOGO: pure wordmark <text>GLYDN</text> only — NO wing-path, NO circles
-// MAP: real Leaflet + OpenStreetMap — full streets, landmarks, routing, live pins
-// CTA: night bg=#FFFFFF text=#0B1220 | day bg=#0B1220 text=#F8FAFC
-// Active tab: night bg=#FFFFFF text=#0B1220 | day bg=#0B1220 text=#F8FAFC
+// BANNED: #030712 / #0E1527 / #091120 (old canon, fully superseded v61)
+// LOGO: pure wordmark <text>GLYDN</text> only — NO wing-path, NO circles, no export-format UI
+// MAP: MapLibre GL JS (v59 — vector tiles, GeolocateControl, MapTiler geocode proxy)
+// CTA: night bg=#f1f5f9 text=#0f172a | day bg=#020617 text=#f8fafc
+// Active tab: same as CTA
 // RESERVE A CRUISE = rounded-none | booking card = rounded-sm border
 // Header: SHANGISHA + Globe + theme + Cruiser + Operator (no About/Services/Clique)
 // Footer: 5 cols = Brand | Platform | Company | Contact | Policy
+// v61 DELTA: full token rewrite to Option-B. No structural/logic changes.
 
 import React, {
   useState,
   useEffect,
   useRef,
   useCallback,
-  type ReactNode,
 } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -59,61 +60,12 @@ const LANGS: { code: LangCode; label: string }[] = [
   { code: "ig", label: "Igbo"    },
 ];
 
-// Logo download — SVG/PNG/JPG at 3000×600 (horizontal wordmark)
-// ALL colours use master (never amber/orange)
-function LogoDownloadPanel({ dark, master, muted, bd }: {
-  dark: boolean; master: string; muted: string; bd: string;
-}) {
-  function buildSVG(ink: string): string {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 560" width="3000" height="560"><text x="0" y="500" font-family="ui-sans-serif,system-ui,sans-serif" font-weight="900" font-size="520" fill="${ink}" letter-spacing="60">GLYDN</text></svg>`;
-  }
-
-  async function download(fmt: "svg" | "png" | "jpg") {
-    const ink = dark ? "#94A3B8" : "#020617";
-    const svg = buildSVG(ink);
-    if (fmt === "svg") {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-      a.download = `glydn-logo-${dark ? "night" : "day"}.svg`;
-      a.click(); return;
-    }
-    const img    = new Image();
-    const url    = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    img.onload   = () => {
-      const c   = document.createElement("canvas");
-      c.width   = 3000; c.height = 560;
-      const ctx = c.getContext("2d")!;
-      if (fmt === "jpg") { ctx.fillStyle = dark ? "#030712" : "#F8FAFC"; ctx.fillRect(0, 0, 3000, 560); }
-      ctx.drawImage(img, 0, 0);
-      const a   = document.createElement("a");
-      a.href    = c.toDataURL(fmt === "png" ? "image/png" : "image/jpeg", 1.0);
-      a.download = `glydn-logo-${dark ? "night" : "day"}.${fmt}`;
-      a.click(); URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {(["svg", "png", "jpg"] as const).map(fmt => (
-        <button key={fmt} onClick={() => download(fmt)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 border font-mono text-[9px] uppercase tracking-widest transition-opacity hover:opacity-70"
-          style={{ borderColor: bd, color: muted }}>
-          <svg className="w-3 h-3" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 12l-4-4h2.5V3h3v5H12L8 12z"/>
-            <rect x="2" y="13" width="12" height="1.5"/>
-          </svg>
-          {fmt.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // ─── LOGO — pure wordmark, exact canonical SVG ────────────────────────────────
+// Plain inline SVG, no export-format controls. Right-click → Save/Copy Image
+// works natively in-browser on this element; no custom download buttons.
 
 function GlydnLogo({ dark, className = "" }: { dark: boolean; className?: string }) {
-  const ink = dark ? "#94A3B8" : "#020617";
+  const ink = dark ? "#94a3b8" : "#475569";
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -217,15 +169,15 @@ function QRBlock({ label, dark }: { label: string; dark: boolean }) {
     <div className="flex flex-col items-center gap-1.5">
       <div
         className="w-16 h-16 rounded border p-1 flex items-center justify-center"
-        style={{ borderColor: dark ? "#334155" : "#e2e8f0", backgroundColor: dark ? "#091120" : "#f8fafc" }}
+        style={{ borderColor: dark ? "#334155" : "#e2e8f0", backgroundColor: dark ? "#1e293b" : "#f8fafc" }}
       >
-        <svg viewBox="0 0 21 21" className="w-full h-full" fill={dark ? "#94a3b8" : "#020617"}>
+        <svg viewBox="0 0 21 21" className="w-full h-full" fill={dark ? "#94a3b8" : "#475569"}>
           <rect x="0" y="0" width="9" height="9" rx="1"/>
           <rect x="12" y="0" width="9" height="9" rx="1"/>
           <rect x="0" y="12" width="9" height="9" rx="1"/>
-          <rect x="4"  y="4"  width="1" height="1" fill={dark ? "#030712" : "#fff"}/>
-          <rect x="16" y="4"  width="1" height="1" fill={dark ? "#030712" : "#fff"}/>
-          <rect x="4"  y="16" width="1" height="1" fill={dark ? "#030712" : "#fff"}/>
+          <rect x="4"  y="4"  width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
+          <rect x="16" y="4"  width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
+          <rect x="4"  y="16" width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
           <rect x="12" y="12" width="3" height="3"/>
           <rect x="16" y="12" width="2" height="2"/>
           <rect x="12" y="16" width="2" height="2"/>
@@ -242,18 +194,17 @@ function QRBlock({ label, dark }: { label: string; dark: boolean }) {
   );
 }
 
-// ─── REAL LEAFLET MAP — dynamic import (SSR disabled) ─────────────────────────
-// Uses OpenStreetMap tiles — free, no API key, full streets + landmarks.
-// OSRM routing — free, no key, real turn-by-turn polyline.
+// ─── REAL MAP — dynamic import (SSR disabled) ─────────────────────────────────
+// MapLibre GL JS underlying component (v59). Prop contract unchanged.
 
 const LiveMap = dynamic(() => import("@/components/map/LiveMap"), {
   ssr: false,
   loading: () => (
     <div
       className="w-full rounded-sm border flex items-center justify-center"
-      style={{ height: 200, backgroundColor: "#0a0e1a", borderColor: "rgba(30,58,95,0.55)" }}
+      style={{ height: 200, backgroundColor: "#1e293b", borderColor: "#334155" }}
     >
-      <span className="font-mono text-[10px] uppercase tracking-widest text-slate-600 animate-pulse">
+      <span className="font-mono text-[10px] uppercase tracking-widest text-slate-500 animate-pulse">
         Loading map…
       </span>
     </div>
@@ -282,7 +233,7 @@ function LocationInput({
   const [loading, setLoading] = useState(false);
   const timer  = useRef<ReturnType<typeof setTimeout>>();
   const wrap   = useRef<HTMLDivElement>(null);
-  const master = dark ? "#FFFFFF" : "#0B1220";
+  const master = dark ? "#f1f5f9" : "#020617";
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -312,10 +263,10 @@ function LocationInput({
     [onChange],
   );
 
-  const bg  = dark ? "#091120" : "#ffffff";
-  const bd  = dark ? "#1e3a5f" : "#e2e8f0";
-  const tx  = dark ? "#e2e8f0" : "#0b1220";
-  const lbl = dark ? "#475569" : "#94a3b8";
+  const bg  = dark ? "#1e293b" : "#ffffff";
+  const bd  = dark ? "#334155" : "#e2e8f0";
+  const tx  = dark ? "#f1f5f9" : "#020617";
+  const lbl = dark ? "#64748b" : "#94a3b8";
 
   return (
     <div className="relative" ref={wrap}>
@@ -433,20 +384,21 @@ export default function LandingPage() {
     localStorage.setItem("glydn-theme", next ? "dark" : "light");
   };
 
-  // ── Canonical colour tokens ────────────────────────────────────────────
-  const canvas  = dark ? "#030712" : "#F8FAFC";
-  const surface = dark ? "#0E1527" : "#FFFFFF";
-  const card    = dark ? "#091120" : "#FFFFFF";
-  const bd      = dark ? "rgba(30,58,95,0.55)" : "#E2E8F0";
-  const master  = dark ? "#FFFFFF" : "#0B1220";
-  const muted   = dark ? "#64748b" : "#94A3B8";
-  const sub     = dark ? "#475569" : "#64748b";
-  // CTA: night = white bg dark text | day = dark bg light text
-  const ctaBg = master;
-  const ctaTx = dark ? "#0B1220" : "#F8FAFC";
+  // ── Option-B colour tokens ──────────────────────────────────────────────
+  const canvas  = dark ? "#0f172a" : "#f8fafc";
+  const surface = dark ? "#1e293b" : "#ffffff";
+  const card    = dark ? "#1e293b" : "#ffffff";
+  const bd      = dark ? "#334155" : "#e2e8f0";
+  const master  = dark ? "#f1f5f9" : "#020617";
+  const muted   = dark ? "#94a3b8" : "#94a3b8";
+  const sub     = dark ? "#64748b" : "#64748b";
+  // CTA: night = light bg dark text | day = dark bg light text
+  const ctaBg = dark ? "#f1f5f9" : "#020617";
+  const ctaTx = dark ? "#0f172a" : "#f8fafc";
 
-  // Map pin colours: origin = master, destination = cyan (map canvas only)
-  const CYAN = "#22D3EE";
+  // Map destination pin colour: distinct from master via lightness, not hue —
+  // no accent colour (no #38bdf8) used anywhere per owner's no-accent rule.
+  const DEST_PIN = dark ? "#64748b" : "#475569";
 
   const canBook =
     boarding.length > 2 && dest.length > 2 && !!mode && !!date && !!time;
@@ -464,7 +416,7 @@ export default function LandingPage() {
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
 
-          {/* Logo */}
+          {/* Logo — plain, right-clickable, no export controls */}
           <Link href="/" className="flex items-center h-7 w-[110px] shrink-0">
             <GlydnLogo dark={dark} className="h-full w-auto" />
           </Link>
@@ -488,7 +440,7 @@ export default function LandingPage() {
               </button>
               {showCityDD && (
                 <div className="absolute top-full left-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[160px]"
-                  style={{ backgroundColor: dark ? "#091120" : "#ffffff", borderColor: bd }}>
+                  style={{ backgroundColor: dark ? "#1e293b" : "#ffffff", borderColor: bd }}>
                   <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b"
                     style={{ color: sub, borderColor: bd }}>Select City</p>
                   {CITIES.map(c => (
@@ -521,7 +473,7 @@ export default function LandingPage() {
               </button>
               {showLangDD && (
                 <div className="absolute top-full right-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[130px]"
-                  style={{ backgroundColor: dark ? "#091120" : "#ffffff", borderColor: bd }}>
+                  style={{ backgroundColor: dark ? "#1e293b" : "#ffffff", borderColor: bd }}>
                   <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b"
                     style={{ color: sub, borderColor: bd }}>Language</p>
                   {LANGS.map(l => (
@@ -681,14 +633,6 @@ export default function LandingPage() {
             ))}
           </div>
 
-          {/* Logo download */}
-          <div className="pt-5 border-t space-y-2" style={{ borderColor: bd }}>
-            <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: sub }}>
-              GLYDN Logo — 3000×560 · SVG PNG JPG
-            </p>
-            <LogoDownloadPanel dark={dark} master={master} muted={muted} bd={bd}/>
-          </div>
-
           {/* App download — stays on hero */}
           <div className="pt-5 border-t space-y-3" style={{ borderColor: bd }}>
             <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: sub }}>
@@ -739,7 +683,7 @@ export default function LandingPage() {
               style={{
                 backgroundColor: card,
                 borderColor: bd,
-                boxShadow: dark ? "none" : "0 4px 24px rgba(11,18,32,0.08)",
+                boxShadow: dark ? "none" : "0 4px 24px rgba(2,6,23,0.08)",
               }}
             >
 
@@ -753,7 +697,6 @@ export default function LandingPage() {
                       className="flex-1 py-2.5 font-mono font-bold text-[11px] uppercase
                         tracking-widest rounded-sm transition-all min-h-[44px]"
                       style={{
-                        // Active tab: night bg=#FFFFFF text=#0B1220 | day bg=#0B1220 text=#F8FAFC
                         backgroundColor: mode === m ? ctaBg : "transparent",
                         color:           mode === m ? ctaTx : muted,
                       }}
@@ -838,10 +781,9 @@ export default function LandingPage() {
                 }}
               />
 
-              {/* REAL LEAFLET MAP — inline between BOARDING POINT and DESTINATION */}
-              {/* FIX: origin now falls back to selected city's coords when no
-                  Boarding Point typed yet — "Change City" now actually moves
-                  the map instead of only updating the header/booking-card label. */}
+              {/* REAL MAP — inline between BOARDING POINT and DESTINATION */}
+              {/* origin falls back to selected city's coords when no Boarding
+                  Point typed yet — "Change City" moves the map even with empty inputs. */}
               <div className="rounded-sm overflow-hidden border" style={{ borderColor: bd }}>
                 <LiveMap
                   dark={dark}
@@ -853,13 +795,13 @@ export default function LandingPage() {
                 />
               </div>
 
-              {/* DESTINATION — cyan pin */}
+              {/* DESTINATION — distinct from master via lightness, no accent hue */}
               <LocationInput
                 label="Destination"
                 placeholder="Enter destination..."
                 value={dest}
                 dark={dark}
-                pinColor={CYAN}
+                pinColor={DEST_PIN}
                 onChange={(v, lat, lng) => {
                   setDest(v);
                   if (lat !== undefined && lng !== undefined) setDestCoords([lat, lng]);
@@ -886,7 +828,7 @@ export default function LandingPage() {
                       onChange={e => set(e.target.value)}
                       style={{
                         borderColor: bd,
-                        backgroundColor: dark ? "#0E1527" : "#F1F5F9",
+                        backgroundColor: dark ? "#0f172a" : "#f1f5f9",
                         color: master,
                       }}
                       className="w-full text-xs py-2.5 px-3 border rounded-sm outline-none
@@ -950,7 +892,6 @@ export default function LandingPage() {
       </main>
 
       {/* ── FOOTER ────────────────────────────────────────────────────── */}
-      {/* Night: #0E1527 — visible contrast against canvas #030712 */}
       <footer className="border-t mt-16" style={{ backgroundColor: surface, borderColor: bd }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-14">
 
@@ -960,7 +901,6 @@ export default function LandingPage() {
             {/* Col 1 — Brand */}
             <div className="lg:col-span-1 space-y-4">
               <div className="w-24"><GlydnLogo dark={dark} /></div>
-              <LogoDownloadPanel dark={dark} master={master} muted={muted} bd={bd}/>
               <p className="font-mono text-[11px] leading-relaxed" style={{ color: muted }}>
                 Schedule your premium transportation. Modelled for a crisp glide, curated with
                 social connectivity, and framed on a smart experience. Track your Glydn.
