@@ -1,22 +1,8 @@
 "use client";
 
 // src/app/page.tsx
-// CANONICAL — Option-B (locked, v61 onward — supersedes June-8 #030712 trio)
-// COLOUR LAW:
-//   Night: canvas #0f172a | surface #1e293b | border #334155
-//          master text/cta-bg = #f1f5f9 | logo = #94a3b8
-//   Day:   canvas #f8fafc | surface #ffffff | border #e2e8f0
-//          master text/cta-bg = #020617 | logo = #475569
-// BANNED: #F2990A and every amber/orange/yellow variant — NEVER in UI
-// BANNED: #030712 / #0E1527 / #091120 (old canon, fully superseded v61)
-// LOGO: pure wordmark <text>GLYDN</text> only — NO wing-path, NO circles, no export-format UI
-// MAP: MapLibre GL JS (v59 — vector tiles, GeolocateControl, MapTiler geocode proxy)
-// CTA: night bg=#f1f5f9 text=#0f172a | day bg=#020617 text=#f8fafc
-// Active tab: same as CTA
-// RESERVE A CRUISE = rounded-none | booking card = rounded-sm border
-// Header: SHANGISHA + Globe + theme + Cruiser + Operator (no About/Services/Clique)
-// Footer: 5 cols = Brand | Platform | Company | Contact | Policy
-// v61 DELTA: full token rewrite to Option-B. No structural/logic changes.
+// CANONICAL — Option-B (locked, v61 onward)
+// v71-FIX: hero copy updated to "GLIDE IN A FLIGHT-STYLE CRUISE" (only permitted use of "FLIGHT"). No other logic/structure changes from v70.
 
 import React, {
   useState,
@@ -26,8 +12,6 @@ import React, {
 } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-
-// ─── TYPES ────────────────────────────────────────────────────────────────────
 
 type JourneyMode = "one-way" | "round";
 type RouteStyle  = "LINEAR" | "CURVY" | "MIXED";
@@ -60,10 +44,6 @@ const LANGS: { code: LangCode; label: string }[] = [
   { code: "ig", label: "Igbo"    },
 ];
 
-// ─── LOGO — pure wordmark, exact canonical SVG ────────────────────────────────
-// Plain inline SVG, no export-format controls. Right-click → Save/Copy Image
-// works natively in-browser on this element; no custom download buttons.
-
 function GlydnLogo({ dark, className = "" }: { dark: boolean; className?: string }) {
   const ink = dark ? "#94a3b8" : "#475569";
   return (
@@ -74,28 +54,18 @@ function GlydnLogo({ dark, className = "" }: { dark: boolean; className?: string
       aria-label="GLYDN"
       role="img"
     >
-      <text
-        x="0"
-        y="50"
-        fontFamily="ui-sans-serif,system-ui,-apple-system,sans-serif"
-        fontWeight="900"
-        fontSize="52"
-        fill={ink}
-        letterSpacing="0.12em"
-      >
+      <text x="0" y="50" fontFamily="ui-sans-serif,system-ui,-apple-system,sans-serif" fontWeight="900" fontSize="52" fill={ink} letterSpacing="0.12em">
         GLYDN
       </text>
     </svg>
   );
 }
 
-// ─── INLINE SVG ICONS — zero library deps ────────────────────────────────────
-
 const Icons = {
   Sun: () => (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
       <circle cx="12" cy="12" r="5"/>
-      <line x1="12" y1="1"  x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+      <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
       <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
       <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
       <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
@@ -105,8 +75,7 @@ const Icons = {
   ),
   Moon: () => (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-      <path strokeLinecap="round" strokeLinejoin="round"
-        d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
     </svg>
   ),
   Globe: () => (
@@ -149,7 +118,7 @@ const Icons = {
   ),
   Menu: () => (
     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-      <line x1="3" y1="6"  x2="21" y2="6"/>
+      <line x1="3" y1="6" x2="21" y2="6"/>
       <line x1="3" y1="12" x2="21" y2="12"/>
       <line x1="3" y1="18" x2="21" y2="18"/>
     </svg>
@@ -157,34 +126,38 @@ const Icons = {
   Close: () => (
     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
       <line x1="18" y1="6" x2="6" y2="18"/>
-      <line x1="6"  y1="6" x2="18" y2="18"/>
+      <line x1="6" y1="6" x2="18" y2="18"/>
+    </svg>
+  ),
+  LocateFix: () => (
+    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+      <circle cx="12" cy="12" r="3"/>
+      <line x1="12" y1="2" x2="12" y2="5"/>
+      <line x1="12" y1="19" x2="12" y2="22"/>
+      <line x1="2" y1="12" x2="5" y2="12"/>
+      <line x1="19" y1="12" x2="22" y2="12"/>
     </svg>
   ),
 };
 
-// ─── QR PLACEHOLDER ───────────────────────────────────────────────────────────
-
 function QRBlock({ label, dark }: { label: string; dark: boolean }) {
   return (
     <div className="flex flex-col items-center gap-1.5">
-      <div
-        className="w-16 h-16 rounded border p-1 flex items-center justify-center"
-        style={{ borderColor: dark ? "#334155" : "#e2e8f0", backgroundColor: dark ? "#1e293b" : "#f8fafc" }}
-      >
+      <div className="w-16 h-16 rounded border p-1 flex items-center justify-center" style={{ borderColor: dark ? "#334155" : "#e2e8f0", backgroundColor: dark ? "#1e293b" : "#f8fafc" }}>
         <svg viewBox="0 0 21 21" className="w-full h-full" fill={dark ? "#94a3b8" : "#475569"}>
           <rect x="0" y="0" width="9" height="9" rx="1"/>
           <rect x="12" y="0" width="9" height="9" rx="1"/>
           <rect x="0" y="12" width="9" height="9" rx="1"/>
-          <rect x="4"  y="4"  width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
-          <rect x="16" y="4"  width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
-          <rect x="4"  y="16" width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
+          <rect x="4" y="4" width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
+          <rect x="16" y="4" width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
+          <rect x="4" y="16" width="1" height="1" fill={dark ? "#0f172a" : "#fff"}/>
           <rect x="12" y="12" width="3" height="3"/>
           <rect x="16" y="12" width="2" height="2"/>
           <rect x="12" y="16" width="2" height="2"/>
           <rect x="16" y="16" width="2" height="2"/>
-          <rect x="11" y="5"  width="2" height="2"/>
-          <rect x="5"  y="11" width="2" height="2"/>
-          <rect x="8"  y="8"  width="2" height="2"/>
+          <rect x="11" y="5" width="2" height="2"/>
+          <rect x="5" y="11" width="2" height="2"/>
+          <rect x="8" y="8" width="2" height="2"/>
         </svg>
       </div>
       <span className="font-mono text-[9px] uppercase tracking-widest" style={{ color: dark ? "#64748b" : "#94a3b8" }}>
@@ -194,24 +167,16 @@ function QRBlock({ label, dark }: { label: string; dark: boolean }) {
   );
 }
 
-// ─── REAL MAP — dynamic import (SSR disabled) ─────────────────────────────────
-// MapLibre GL JS underlying component (v59). Prop contract unchanged.
-
 const LiveMap = dynamic(() => import("@/components/map/LiveMap"), {
   ssr: false,
   loading: () => (
-    <div
-      className="w-full rounded-sm border flex items-center justify-center"
-      style={{ height: 200, backgroundColor: "#1e293b", borderColor: "#334155" }}
-    >
+    <div className="w-full rounded-sm border flex items-center justify-center" style={{ height: 200, backgroundColor: "#1e293b", borderColor: "#334155" }}>
       <span className="font-mono text-[10px] uppercase tracking-widest text-slate-500 animate-pulse">
         Loading map…
       </span>
     </div>
   ),
 });
-
-// ─── GEOCODE INPUT ────────────────────────────────────────────────────────────
 
 function LocationInput({
   label,
@@ -270,10 +235,7 @@ function LocationInput({
 
   return (
     <div className="relative" ref={wrap}>
-      <label
-        className="block font-mono text-[10px] uppercase tracking-widest mb-1.5"
-        style={{ color: lbl }}
-      >
+      <label className="block font-mono text-[10px] uppercase tracking-widest mb-1.5" style={{ color: lbl }}>
         {label}
       </label>
       <div className="relative flex items-center">
@@ -286,8 +248,7 @@ function LocationInput({
           onChange={e => handleChange(e.target.value)}
           placeholder={placeholder}
           style={{ borderColor: bd, backgroundColor: bg, color: tx }}
-          className="w-full text-[13px] py-3 pl-9 pr-9 border outline-none
-            placeholder-slate-600 focus:border-slate-400 transition-colors rounded-sm"
+          className="w-full text-[13px] py-3 pl-9 pr-9 border outline-none placeholder-slate-600 focus:border-slate-400 transition-colors rounded-sm"
         />
         {loading && (
           <span className="absolute right-3" style={{ color: master }}>
@@ -296,11 +257,7 @@ function LocationInput({
         )}
       </div>
       {open && results.length > 0 && (
-        <ul
-          className="absolute top-full left-0 right-0 mt-1 border rounded-sm shadow-2xl
-            z-[100001] max-h-52 overflow-y-auto"
-          style={{ backgroundColor: bg, borderColor: bd }}
-        >
+        <ul className="absolute top-full left-0 right-0 mt-1 border rounded-sm shadow-2xl z-[100001] max-h-52 overflow-y-auto" style={{ backgroundColor: bg, borderColor: bd }}>
           {results.map((r, i) => (
             <li key={i}>
               <button
@@ -325,8 +282,6 @@ function LocationInput({
   );
 }
 
-// ─── MAIN PAGE ────────────────────────────────────────────────────────────────
-
 export default function LandingPage() {
   const [dark,        setDark]        = useState(true);
   const [mode,        setMode]        = useState<JourneyMode | null>(null);
@@ -343,6 +298,8 @@ export default function LandingPage() {
   const [lang,        setLang]        = useState<LangCode>("en");
   const [showCityDD,  setShowCityDD]  = useState(false);
   const [showLangDD,  setShowLangDD]  = useState(false);
+  const [locating,    setLocating]    = useState(false);
+  const [geoDenied,   setGeoDenied]   = useState(false);
   const cityBtnRef = useRef<HTMLDivElement>(null);
   const langBtnRef = useRef<HTMLDivElement>(null);
 
@@ -350,11 +307,46 @@ export default function LandingPage() {
     const stored = localStorage.getItem("glydn-theme");
     setDark(stored !== null ? stored === "dark" : true);
     try {
-      const sc = localStorage.getItem("glydn-city");
-      if (sc) setCity(JSON.parse(sc));
       const sl = localStorage.getItem("glydn-lang") as LangCode | null;
       if (sl) setLang(sl);
     } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    let stored: City | null = null;
+    try {
+      const sc = localStorage.getItem("glydn-city");
+      if (sc) stored = JSON.parse(sc);
+    } catch { /* ignore */ }
+
+    if (stored) {
+      setCity(stored);
+      return;
+    }
+
+    if (!("geolocation" in navigator)) return;
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(`/api/geocode?lat=${latitude}&lng=${longitude}`);
+          if (res.ok) {
+            const json: { results?: GeoResult[] } = await res.json();
+            const top = (json.results ?? [])[0];
+            if (top) {
+              const detected: City = { name: top.place_name, lat: top.lat, lng: top.lng };
+              setCity(detected);
+              localStorage.setItem("glydn-city", JSON.stringify(detected));
+            }
+          }
+        } catch { /* silent — keep default city */ }
+        finally { setLocating(false); }
+      },
+      () => { setGeoDenied(true); setLocating(false); },
+      { timeout: 8000, maximumAge: 300000 },
+    );
   }, []);
 
   useEffect(() => {
@@ -372,6 +364,32 @@ export default function LandingPage() {
     localStorage.setItem("glydn-city", JSON.stringify(c));
   };
 
+  const retryLocate = () => {
+    if (!("geolocation" in navigator)) return;
+    setLocating(true);
+    setGeoDenied(false);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(`/api/geocode?lat=${latitude}&lng=${longitude}`);
+          if (res.ok) {
+            const json: { results?: GeoResult[] } = await res.json();
+            const top = (json.results ?? [])[0];
+            if (top) {
+              const detected: City = { name: top.place_name, lat: top.lat, lng: top.lng };
+              setCity(detected);
+              localStorage.setItem("glydn-city", JSON.stringify(detected));
+            }
+          }
+        } catch { /* silent */ }
+        finally { setLocating(false); }
+      },
+      () => { setGeoDenied(true); setLocating(false); },
+      { timeout: 8000, maximumAge: 0 },
+    );
+  };
+
   const selectLang = (l: LangCode) => {
     setLang(l);
     setShowLangDD(false);
@@ -384,7 +402,6 @@ export default function LandingPage() {
     localStorage.setItem("glydn-theme", next ? "dark" : "light");
   };
 
-  // ── Option-B colour tokens ──────────────────────────────────────────────
   const canvas  = dark ? "#0f172a" : "#f8fafc";
   const surface = dark ? "#1e293b" : "#ffffff";
   const card    = dark ? "#1e293b" : "#ffffff";
@@ -392,99 +409,91 @@ export default function LandingPage() {
   const master  = dark ? "#f1f5f9" : "#020617";
   const muted   = dark ? "#94a3b8" : "#94a3b8";
   const sub     = dark ? "#64748b" : "#64748b";
-  // CTA: night = light bg dark text | day = dark bg light text
   const ctaBg = dark ? "#f1f5f9" : "#020617";
   const ctaTx = dark ? "#0f172a" : "#f8fafc";
-
-  // Map destination pin colour: distinct from master via lightness, not hue —
-  // no accent colour (no #38bdf8) used anywhere per owner's no-accent rule.
   const DEST_PIN = dark ? "#64748b" : "#475569";
 
   const canBook =
     boarding.length > 2 && dest.length > 2 && !!mode && !!date && !!time;
 
   return (
-    <div
-      className="min-h-screen flex flex-col font-sans antialiased"
-      style={{ backgroundColor: canvas, color: master }}
-    >
+    <div className="min-h-screen flex flex-col font-sans antialiased" style={{ backgroundColor: canvas, color: master }}>
 
-      {/* ── STICKY HEADER ─────────────────────────────────────────────── */}
-      <header
-        className="fixed top-0 left-0 right-0 z-[99999] border-b backdrop-blur-[12px]"
-        style={{ backgroundColor: surface + "EB", borderColor: bd }}
-      >
+      <header className="fixed top-0 left-0 right-0 z-[99999] border-b backdrop-blur-[12px]" style={{ backgroundColor: surface + "EB", borderColor: bd }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
 
-          {/* Logo — plain, right-clickable, no export controls */}
           <Link href="/" className="flex items-center h-7 w-[110px] shrink-0">
             <GlydnLogo dark={dark} className="h-full w-auto" />
           </Link>
 
-          {/* Right controls */}
           <div className="flex items-center gap-2">
 
-            {/* City selector — clickable dropdown */}
             <div className="relative hidden sm:block" ref={cityBtnRef}>
-              <button
-                onClick={() => { setShowCityDD(v => !v); setShowLangDD(false); }}
-                className="flex items-center gap-1.5 px-3 py-1.5 border rounded-sm
-                  font-mono text-[10px] uppercase tracking-widest transition-opacity hover:opacity-70"
-                style={{ borderColor: bd, color: muted }}
-              >
-                <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-                </svg>
-                {city.name}
+              <button onClick={() => { setShowCityDD(v => !v); setShowLangDD(false); }} className="flex items-center gap-1.5 px-3 py-1.5 border rounded-sm font-mono text-[10px] uppercase tracking-widest transition-opacity hover:opacity-70" style={{ borderColor: bd, color: muted }}>
+                {locating ? (
+                  <Icons.Spinner />
+                ) : (
+                  <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                  </svg>
+                )}
+                {locating ? "Locating…" : city.name}
                 <Icons.ChevronDown />
               </button>
               {showCityDD && (
-                <div className="absolute top-full left-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[160px]"
-                  style={{ backgroundColor: dark ? "#1e293b" : "#ffffff", borderColor: bd }}>
-                  <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b"
-                    style={{ color: sub, borderColor: bd }}>Select City</p>
+                <div className="absolute top-full left-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[180px]" style={{ backgroundColor: dark ? "#1e293b" : "#ffffff", borderColor: bd }}>
+                  <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b" style={{ color: sub, borderColor: bd }}>Select City</p>
                   {CITIES.map(c => (
-                    <button key={c.name} onClick={() => selectCity(c)}
+                    <button
+                      key={c.name}
+                      onClick={() => selectCity(c)}
                       className="w-full text-left px-3 py-2 font-mono text-[11px] uppercase tracking-widest transition-colors"
                       style={{
                         color: city.name === c.name ? master : muted,
                         backgroundColor: city.name === c.name ? (dark ? "#0f172a" : "#f1f5f9") : "transparent",
                       }}
                       onMouseEnter={e => { e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9"; }}
-                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = city.name === c.name ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}>
+                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = city.name === c.name ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}
+                    >
                       {c.name}
                     </button>
                   ))}
+                  <div className="border-t" style={{ borderColor: bd }}>
+                    <button onClick={retryLocate} className="w-full text-left px-3 py-2.5 font-mono text-[10px] uppercase tracking-widest flex items-center gap-1.5 transition-colors" style={{ color: master }} onMouseEnter={e => { e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9"; }} onMouseLeave={e => { e.currentTarget.style.backgroundColor = "transparent"; }}>
+                      <Icons.LocateFix /> Use My Location
+                    </button>
+                  </div>
+                  {geoDenied && (
+                    <p className="font-mono text-[9px] px-3 pb-2" style={{ color: sub }}>
+                      Location access denied — select manually.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Language picker — clickable dropdown */}
             <div className="relative" ref={langBtnRef}>
-              <button
-                onClick={() => { setShowLangDD(v => !v); setShowCityDD(false); }}
-                className="flex items-center gap-1 p-2 border rounded-sm transition-opacity hover:opacity-70"
-                style={{ borderColor: bd, color: muted }}
-                aria-label="Language">
+              <button onClick={() => { setShowLangDD(v => !v); setShowCityDD(false); }} className="flex items-center gap-1 p-2 border rounded-sm transition-opacity hover:opacity-70" style={{ borderColor: bd, color: muted }} aria-label="Language">
                 <Icons.Globe />
                 <span className="hidden sm:inline font-mono text-[9px] uppercase tracking-widest ml-0.5">
                   {lang.toUpperCase()}
                 </span>
               </button>
               {showLangDD && (
-                <div className="absolute top-full right-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[130px]"
-                  style={{ backgroundColor: dark ? "#1e293b" : "#ffffff", borderColor: bd }}>
-                  <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b"
-                    style={{ color: sub, borderColor: bd }}>Language</p>
+                <div className="absolute top-full right-0 mt-1 border rounded-sm shadow-2xl z-[100000] min-w-[130px]" style={{ backgroundColor: dark ? "#1e293b" : "#ffffff", borderColor: bd }}>
+                  <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1 border-b" style={{ color: sub, borderColor: bd }}>Language</p>
                   {LANGS.map(l => (
-                    <button key={l.code} onClick={() => selectLang(l.code)}
+                    <button
+                      key={l.code}
+                      onClick={() => selectLang(l.code)}
                       className="w-full text-left px-3 py-2 font-mono text-[11px] tracking-widest transition-colors"
                       style={{
                         color: lang === l.code ? master : muted,
                         backgroundColor: lang === l.code ? (dark ? "#0f172a" : "#f1f5f9") : "transparent",
                       }}
                       onMouseEnter={e => { e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9"; }}
-                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = lang === l.code ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}>
+                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = lang === l.code ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}
+                    >
                       {l.label}
                     </button>
                   ))}
@@ -492,116 +501,64 @@ export default function LandingPage() {
               )}
             </div>
 
-            {/* Theme toggle */}
-            <button
-              onClick={toggleDark}
-              className="p-2 border rounded-sm transition-opacity hover:opacity-70"
-              style={{ borderColor: bd, color: muted }}
-              aria-label="Toggle theme"
-            >
+            <button onClick={toggleDark} className="p-2 border rounded-sm transition-opacity hover:opacity-70" style={{ borderColor: bd, color: muted }} aria-label="Toggle theme">
               {dark ? <Icons.Sun /> : <Icons.Moon />}
             </button>
 
-            {/* Cruiser — CTA fill */}
-            <a
-              href="/rider"
-              className="hidden md:inline-flex items-center px-4 py-2 font-mono font-bold
-                text-[11px] uppercase tracking-widest rounded-sm transition-opacity hover:opacity-90
-                min-h-[36px]"
-              style={{ backgroundColor: ctaBg, color: ctaTx }}
-            >
+            <a href="/rider" className="hidden md:inline-flex items-center px-4 py-2 font-mono font-bold text-[11px] uppercase tracking-widest rounded-sm transition-opacity hover:opacity-90 min-h-[36px]" style={{ backgroundColor: ctaBg, color: ctaTx }}>
               Cruiser
             </a>
 
-            {/* Operator — outline */}
-            <a
-              href="/driver"
-              className="hidden md:inline-flex items-center px-4 py-2 border font-mono font-bold
-                text-[11px] uppercase tracking-widest rounded-sm transition-opacity hover:opacity-70
-                min-h-[36px]"
-              style={{ borderColor: bd, color: muted }}
-            >
+            <a href="/driver" className="hidden md:inline-flex items-center px-4 py-2 border font-mono font-bold text-[11px] uppercase tracking-widest rounded-sm transition-opacity hover:opacity-70 min-h-[36px]" style={{ borderColor: bd, color: muted }}>
               Operator
             </a>
 
-            {/* Hamburger */}
-            <button
-              onClick={() => setMenuOpen(o => !o)}
-              className="flex md:hidden p-2 border rounded-sm"
-              style={{ borderColor: bd, color: muted }}
-              aria-label="Menu"
-            >
+            <button onClick={() => setMenuOpen(o => !o)} className="flex md:hidden p-2 border rounded-sm" style={{ borderColor: bd, color: muted }} aria-label="Menu">
               {menuOpen ? <Icons.Close /> : <Icons.Menu />}
             </button>
           </div>
         </div>
 
-        {/* Mobile menu */}
         {menuOpen && (
-          <div
-            className="md:hidden border-t px-4 py-4 space-y-2"
-            style={{ borderColor: bd, backgroundColor: surface }}
-          >
+          <div className="md:hidden border-t px-4 py-4 space-y-2" style={{ borderColor: bd, backgroundColor: surface }}>
             <div className="flex items-center gap-2 pb-2">
-              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" style={{ color: muted }}>
-                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-              </svg>
+              {locating ? (
+                <Icons.Spinner />
+              ) : (
+                <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" style={{ color: muted }}>
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                </svg>
+              )}
               <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: muted }}>
-                SHANGISHA
+                {locating ? "LOCATING…" : city.name.toUpperCase()}
               </span>
             </div>
-            <a
-              href="/rider"
-              className="block w-full text-center py-3 font-mono font-bold text-[11px]
-                uppercase tracking-widest rounded-sm min-h-[44px] flex items-center justify-center"
-              style={{ backgroundColor: ctaBg, color: ctaTx }}
-            >
+            <a href="/rider" className="block w-full text-center py-3 font-mono font-bold text-[11px] uppercase tracking-widest rounded-sm min-h-[44px] flex items-center justify-center" style={{ backgroundColor: ctaBg, color: ctaTx }}>
               Cruiser
             </a>
-            <a
-              href="/driver"
-              className="block w-full text-center py-3 border font-mono font-bold text-[11px]
-                uppercase tracking-widest rounded-sm min-h-[44px] flex items-center justify-center"
-              style={{ borderColor: bd, color: muted }}
-            >
+            <a href="/driver" className="block w-full text-center py-3 border font-mono font-bold text-[11px] uppercase tracking-widest rounded-sm min-h-[44px] flex items-center justify-center" style={{ borderColor: bd, color: muted }}>
               Operator
             </a>
           </div>
         )}
       </header>
 
-      {/* Header spacer */}
       <div className="h-16 shrink-0" />
 
-      {/* ── HERO ──────────────────────────────────────────────────────── */}
-      <main
-        className="flex-1 max-w-7xl mx-auto px-4 sm:px-8 py-12 md:py-20 w-full
-          grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center"
-      >
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-8 py-12 md:py-20 w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
 
-        {/* LEFT — Brand copy (60%) */}
         <div className="lg:col-span-7 space-y-8">
 
-          {/* Kicker — master colour */}
-          <p
-            className="font-bold tracking-[0.25em] text-[11px] uppercase"
-            style={{ color: master }}
-          >
-            GLIDE IN A FLIGHT-STYLE RIDE
+          <p className="font-bold tracking-[0.25em] text-[11px] uppercase" style={{ color: master }}>
+            GLIDE IN A FLIGHT-STYLE CRUISE
           </p>
 
-          {/* Hero headline */}
-          <h1
-            className="text-5xl sm:text-[56px] font-black uppercase leading-[1.05] tracking-tight"
-            style={{ color: master }}
-          >
+          <h1 className="text-5xl sm:text-[56px] font-black uppercase leading-[1.05] tracking-tight" style={{ color: master }}>
             YOUR CRUISE,
             <br />
-            {/* PRECISELY — intentionally low contrast */}
             <span style={{ color: sub }}>PRECISELY</span>
             <br />
             ROUTED
-            {/* Period — master colour, never amber */}
             <span
               aria-hidden
               style={{
@@ -614,12 +571,10 @@ export default function LandingPage() {
             />
           </h1>
 
-          {/* Sub-narrative */}
           <p className="font-mono text-[12px] uppercase tracking-widest" style={{ color: muted }}>
             RESERVE LUXURY, TRACK GLYDN.
           </p>
 
-          {/* Stats — master colour */}
           <div className="flex flex-wrap gap-8">
             {[
               ["24hrs", "Advance Booking"],
@@ -633,7 +588,6 @@ export default function LandingPage() {
             ))}
           </div>
 
-          {/* App download — stays on hero */}
           <div className="pt-5 border-t space-y-3" style={{ borderColor: bd }}>
             <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: sub }}>
               Download the GLYDN App
@@ -657,45 +611,35 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* RIGHT — Booking card (40%, max-w-[460px]) */}
         <div className="lg:col-span-5 flex justify-center lg:justify-end w-full">
           <div className="w-full max-w-[460px] space-y-2">
-            {/* City row — outside booking card, above it */}
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-1.5">
-                <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" style={{ color: muted }}>
-                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-                </svg>
+                {locating ? (
+                  <Icons.Spinner />
+                ) : (
+                  <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" style={{ color: muted }}>
+                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                  </svg>
+                )}
                 <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: muted }}>
-                  {city.name}
+                  {locating ? "Locating…" : city.name}
                 </span>
               </div>
-              <button
-                onClick={() => { setShowCityDD(v => !v); setShowLangDD(false); }}
-                className="font-mono text-[10px] uppercase tracking-widest flex items-center gap-1 transition-opacity hover:opacity-70"
-                style={{ color: master }}>
+              <button onClick={() => { setShowCityDD(v => !v); setShowLangDD(false); }} className="font-mono text-[10px] uppercase tracking-widest flex items-center gap-1 transition-opacity hover:opacity-70" style={{ color: master }}>
                 Change City <Icons.ChevronDown/>
               </button>
             </div>
 
-            <div
-              className="rounded-sm border p-6 sm:p-7 space-y-4"
-              style={{
-                backgroundColor: card,
-                borderColor: bd,
-                boxShadow: dark ? "none" : "0 4px 24px rgba(2,6,23,0.08)",
-              }}
-            >
+            <div className="rounded-sm border p-6 sm:p-7 space-y-4" style={{ backgroundColor: card, borderColor: bd, boxShadow: dark ? "none" : "0 4px 24px rgba(2,6,23,0.08)" }}>
 
-              {/* Journey mode toggle */}
               <div className="relative">
                 <div className="flex p-0.5 rounded-sm border" style={{ borderColor: bd }}>
                   {(["one-way", "round"] as JourneyMode[]).map(m => (
                     <button
                       key={m}
                       onClick={() => { setMode(m); setShowRouteDD(true); }}
-                      className="flex-1 py-2.5 font-mono font-bold text-[11px] uppercase
-                        tracking-widest rounded-sm transition-all min-h-[44px]"
+                      className="flex-1 py-2.5 font-mono font-bold text-[11px] uppercase tracking-widest rounded-sm transition-all min-h-[44px]"
                       style={{
                         backgroundColor: mode === m ? ctaBg : "transparent",
                         color:           mode === m ? ctaTx : muted,
@@ -706,68 +650,41 @@ export default function LandingPage() {
                   ))}
                 </div>
 
-                {/* Route style dropdown */}
                 {showRouteDD && mode && (
-                  <div
-                    className="absolute top-full left-0 right-0 mt-1 border rounded-sm shadow-xl z-50"
-                    style={{ backgroundColor: card, borderColor: bd }}
-                  >
-                    <p
-                      className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1.5"
-                      style={{ color: sub }}
-                    >
+                  <div className="absolute top-full left-0 right-0 mt-1 border rounded-sm shadow-xl z-50" style={{ backgroundColor: card, borderColor: bd }}>
+                    <p className="font-mono text-[9px] uppercase tracking-widest px-3 pt-2.5 pb-1.5" style={{ color: sub }}>
                       Route Style
                     </p>
                     {(["LINEAR", "CURVY", "MIXED"] as RouteStyle[]).map(rs => (
                       <button
                         key={rs}
                         onClick={() => { setRouteStyle(rs); setShowRouteDD(false); }}
-                        className="w-full text-left px-3 py-2 font-mono text-[11px] uppercase
-                          tracking-widest transition-colors"
+                        className="w-full text-left px-3 py-2 font-mono text-[11px] uppercase tracking-widest transition-colors"
                         style={{
                           color: routeStyle === rs ? master : muted,
-                          backgroundColor: routeStyle === rs
-                            ? (dark ? "#0f172a" : "#f1f5f9") : "transparent",
+                          backgroundColor: routeStyle === rs ? (dark ? "#0f172a" : "#f1f5f9") : "transparent",
                         }}
-                        onMouseEnter={e => {
-                          e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9";
-                        }}
-                        onMouseLeave={e => {
-                          e.currentTarget.style.backgroundColor =
-                            routeStyle === rs ? (dark ? "#0f172a" : "#f1f5f9") : "transparent";
-                        }}
+                        onMouseEnter={e => { e.currentTarget.style.backgroundColor = dark ? "#0f172a" : "#f1f5f9"; }}
+                        onMouseLeave={e => { e.currentTarget.style.backgroundColor = routeStyle === rs ? (dark ? "#0f172a" : "#f1f5f9") : "transparent"; }}
                       >
-                        {rs === "LINEAR" ? "Linear — Direct corridor"
-                          : rs === "CURVY" ? "Curvy — Scenic routing"
-                          : "Mixed — Optimised path"}
+                        {rs === "LINEAR" ? "Linear — Direct corridor" : rs === "CURVY" ? "Curvy — Scenic routing" : "Mixed — Optimised path"}
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Route style badge */}
               {routeStyle && !showRouteDD && (
                 <div className="flex items-center gap-2">
-                  <span
-                    className="font-mono text-[9px] uppercase tracking-widest px-2 py-0.5
-                      rounded-sm border"
-                    style={{ color: master, borderColor: bd }}
-                  >
+                  <span className="font-mono text-[9px] uppercase tracking-widest px-2 py-0.5 rounded-sm border" style={{ color: master, borderColor: bd }}>
                     {routeStyle}
                   </span>
-                  <button
-                    onClick={() => setShowRouteDD(true)}
-                    className="font-mono text-[9px] uppercase tracking-widest
-                      transition-opacity hover:opacity-60"
-                    style={{ color: sub }}
-                  >
+                  <button onClick={() => setShowRouteDD(true)} className="font-mono text-[9px] uppercase tracking-widest transition-opacity hover:opacity-60" style={{ color: sub }}>
                     Change
                   </button>
                 </div>
               )}
 
-              {/* BOARDING POINT — master pin */}
               <LocationInput
                 label="Boarding Point"
                 placeholder="Enter departure point..."
@@ -781,9 +698,6 @@ export default function LandingPage() {
                 }}
               />
 
-              {/* REAL MAP — inline between BOARDING POINT and DESTINATION */}
-              {/* origin falls back to selected city's coords when no Boarding
-                  Point typed yet — "Change City" moves the map even with empty inputs. */}
               <div className="rounded-sm overflow-hidden border" style={{ borderColor: bd }}>
                 <LiveMap
                   dark={dark}
@@ -795,7 +709,6 @@ export default function LandingPage() {
                 />
               </div>
 
-              {/* DESTINATION — distinct from master via lightness, no accent hue */}
               <LocationInput
                 label="Destination"
                 placeholder="Enter destination..."
@@ -809,42 +722,30 @@ export default function LandingPage() {
                 }}
               />
 
-              {/* Date & Time */}
               <div className="grid grid-cols-2 gap-3">
                 {[
                   { type: "date", val: date, set: setDate, lbl: "Departure Date" },
                   { type: "time", val: time, set: setTime, lbl: "Departure Time" },
                 ].map(({ type, val, set, lbl }) => (
                   <div key={type}>
-                    <label
-                      className="block font-mono text-[10px] uppercase tracking-widest mb-1.5"
-                      style={{ color: sub }}
-                    >
+                    <label className="block font-mono text-[10px] uppercase tracking-widest mb-1.5" style={{ color: sub }}>
                       {lbl}
                     </label>
                     <input
                       type={type}
                       value={val}
                       onChange={e => set(e.target.value)}
-                      style={{
-                        borderColor: bd,
-                        backgroundColor: dark ? "#0f172a" : "#f1f5f9",
-                        color: master,
-                      }}
-                      className="w-full text-xs py-2.5 px-3 border rounded-sm outline-none
-                        focus:border-slate-400 transition-colors min-h-[44px]"
+                      style={{ borderColor: bd, backgroundColor: dark ? "#0f172a" : "#f1f5f9", color: master }}
+                      className="w-full text-xs py-2.5 px-3 border rounded-sm outline-none focus:border-slate-400 transition-colors min-h-[44px]"
                     />
                   </div>
                 ))}
               </div>
 
-              {/* RESERVE A CRUISE — rounded-none, ctaBg */}
               <button
                 disabled={!canBook}
                 onClick={() => { if (canBook) window.location.href = "/bookings/new"; }}
-                className="w-full py-4 font-black text-[14px] uppercase tracking-[0.20em]
-                  rounded-none inline-flex items-center justify-center gap-2 transition-all
-                  min-h-[52px]"
+                className="w-full py-4 font-black text-[14px] uppercase tracking-[0.20em] rounded-none inline-flex items-center justify-center gap-2 transition-all min-h-[52px]"
                 style={{
                   backgroundColor: ctaBg,
                   color:           ctaTx,
@@ -855,7 +756,6 @@ export default function LandingPage() {
                 RESERVE A CRUISE <Icons.ArrowRight />
               </button>
 
-              {/* Account divider */}
               <div className="flex items-center gap-3">
                 <span className="flex-1 h-px" style={{ backgroundColor: bd }} />
                 <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: muted }}>
@@ -864,24 +764,11 @@ export default function LandingPage() {
                 <span className="flex-1 h-px" style={{ backgroundColor: bd }} />
               </div>
 
-              {/* LOG IN / REGISTER */}
               <div className="grid grid-cols-2 gap-2">
-                <a
-                  href="/login"
-                  className="text-center py-3 border font-mono font-bold text-[10px] uppercase
-                    tracking-widest rounded-sm transition-opacity hover:opacity-70
-                    min-h-[44px] flex items-center justify-center"
-                  style={{ borderColor: bd, color: muted }}
-                >
+                <a href="/login" className="text-center py-3 border font-mono font-bold text-[10px] uppercase tracking-widest rounded-sm transition-opacity hover:opacity-70 min-h-[44px] flex items-center justify-center" style={{ borderColor: bd, color: muted }}>
                   Log In
                 </a>
-                <a
-                  href="/register"
-                  className="text-center py-3 font-mono font-bold text-[10px] uppercase
-                    tracking-widest rounded-sm transition-opacity hover:opacity-90
-                    min-h-[44px] flex items-center justify-center"
-                  style={{ backgroundColor: ctaBg, color: ctaTx }}
-                >
+                <a href="/register" className="text-center py-3 font-mono font-bold text-[10px] uppercase tracking-widest rounded-sm transition-opacity hover:opacity-90 min-h-[44px] flex items-center justify-center" style={{ backgroundColor: ctaBg, color: ctaTx }}>
                   Register
                 </a>
               </div>
@@ -891,23 +778,18 @@ export default function LandingPage() {
         </div>
       </main>
 
-      {/* ── FOOTER ────────────────────────────────────────────────────── */}
       <footer className="border-t mt-16" style={{ backgroundColor: surface, borderColor: bd }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-14">
 
-          {/* 5-column grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-8">
 
-            {/* Col 1 — Brand */}
             <div className="lg:col-span-1 space-y-4">
               <div className="w-24"><GlydnLogo dark={dark} /></div>
               <p className="font-mono text-[11px] leading-relaxed" style={{ color: muted }}>
-                Schedule your premium transportation. Modelled for a crisp glide, curated with
-                social connectivity, and framed on a smart experience. Track your Glydn.
+                Schedule your premium transportation. Modelled for a crisp glide, curated with social connectivity, and framed on a smart experience. Track your Glydn.
               </p>
             </div>
 
-            {/* Col 2 — Platform */}
             <div>
               <h4 className="font-bold tracking-[0.15em] text-xs uppercase mb-5" style={{ color: sub }}>
                 Platform
@@ -920,8 +802,7 @@ export default function LandingPage() {
                   ["Cliqque",          "/cliqque"],
                 ].map(([l, h]) => (
                   <li key={l}>
-                    <a href={h} className="font-mono text-[11px] transition-opacity hover:opacity-70"
-                      style={{ color: muted }}>
+                    <a href={h} className="font-mono text-[11px] transition-opacity hover:opacity-70" style={{ color: muted }}>
                       {l}
                     </a>
                   </li>
@@ -929,7 +810,6 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            {/* Col 3 — Company */}
             <div>
               <h4 className="font-bold tracking-[0.15em] text-xs uppercase mb-5" style={{ color: sub }}>
                 Company
@@ -942,8 +822,7 @@ export default function LandingPage() {
                   ["Careers",  "/careers"],
                 ].map(([l, h]) => (
                   <li key={l}>
-                    <a href={h} className="font-mono text-[11px] transition-opacity hover:opacity-70"
-                      style={{ color: muted }}>
+                    <a href={h} className="font-mono text-[11px] transition-opacity hover:opacity-70" style={{ color: muted }}>
                       {l}
                     </a>
                   </li>
@@ -951,25 +830,19 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            {/* Col 4 — Contact (isolated) */}
             <div>
               <h4 className="font-bold tracking-[0.15em] text-xs uppercase mb-5" style={{ color: sub }}>
                 Contact
               </h4>
               <ul className="space-y-3">
                 <li>
-                  <a
-                    href="mailto:support@glydn.live"
-                    className="font-mono text-[11px] transition-opacity hover:opacity-70"
-                    style={{ color: muted }}
-                  >
+                  <a href="mailto:support@glydn.live" className="font-mono text-[11px] transition-opacity hover:opacity-70" style={{ color: muted }}>
                     support@glydn.live
                   </a>
                 </li>
               </ul>
             </div>
 
-            {/* Col 5 — Policy (isolated) */}
             <div>
               <h4 className="font-bold tracking-[0.15em] text-xs uppercase mb-5" style={{ color: sub }}>
                 Policy
@@ -980,8 +853,7 @@ export default function LandingPage() {
                   ["Data",    "/data"],
                 ].map(([l, h]) => (
                   <li key={l}>
-                    <a href={h} className="font-mono text-[11px] transition-opacity hover:opacity-70"
-                      style={{ color: muted }}>
+                    <a href={h} className="font-mono text-[11px] transition-opacity hover:opacity-70" style={{ color: muted }}>
                       {l}
                     </a>
                   </li>
@@ -990,30 +862,15 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Sub-bar: copyright left | Cruiser + Operator right */}
-          <div
-            className="mt-12 pt-6 border-t flex flex-col sm:flex-row items-start
-              sm:items-center justify-between gap-4"
-            style={{ borderColor: bd }}
-          >
+          <div className="mt-12 pt-6 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4" style={{ borderColor: bd }}>
             <p className="font-mono text-[10px]" style={{ color: sub }}>
               © 2026 GLYDN TECHNOLOGIES INC. ALL RIGHTS RESERVED.
             </p>
             <div className="flex items-center gap-6">
-              <a
-                href="/rider"
-                className="font-mono font-bold text-[11px] uppercase tracking-wider
-                  transition-opacity hover:opacity-70"
-                style={{ color: muted }}
-              >
+              <a href="/rider" className="font-mono font-bold text-[11px] uppercase tracking-wider transition-opacity hover:opacity-70" style={{ color: muted }}>
                 Cruiser
               </a>
-              <a
-                href="/driver"
-                className="font-mono font-bold text-[11px] uppercase tracking-wider
-                  transition-opacity hover:opacity-70"
-                style={{ color: muted }}
-              >
+              <a href="/driver" className="font-mono font-bold text-[11px] uppercase tracking-wider transition-opacity hover:opacity-70" style={{ color: muted }}>
                 Operator
               </a>
             </div>
