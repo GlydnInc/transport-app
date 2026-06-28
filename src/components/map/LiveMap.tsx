@@ -1,14 +1,10 @@
 "use client";
 
 // src/components/map/LiveMap.tsx
-// Real interactive map: OpenStreetMap tiles (free, no key)
-// OSRM routing (free, no key) — real turn-by-turn polyline
-// Cyan route line (#22D3EE) | master colour origin pin | cyan destination pin
-// ESLint: no disable comments — typed with unknown/interface instead of any
+// Leaflet CDN — OSM tiles with CSS dark filter for night mode
+// Option-B colour tokens throughout — no cyan, no accent hue
 
 import { useEffect, useRef } from "react";
-
-// ─── Leaflet runtime types (CDN-loaded — not npm) ────────────────────────────
 
 interface LeafletMap {
   setView: (center: [number, number], zoom: number) => LeafletMap;
@@ -16,45 +12,21 @@ interface LeafletMap {
   removeLayer: (layer: LeafletLayer) => void;
   remove: () => void;
 }
-
 interface LeafletLayer {
   addTo: (map: LeafletMap) => LeafletLayer;
   bindPopup: (content: string) => LeafletLayer;
 }
-
-interface LeafletBounds {
-  _southWest?: unknown;
-}
-
-interface LeafletIcon {
-  _icon?: unknown;
-}
-
+interface LeafletBounds { _southWest?: unknown; }
+interface LeafletIcon { _icon?: unknown; }
 interface LeafletStatic {
   map: (el: HTMLElement, opts: Record<string, unknown>) => LeafletMap;
   tileLayer: (url: string, opts: Record<string, unknown>) => LeafletLayer;
   marker: (latlng: [number, number], opts: { icon: LeafletIcon }) => LeafletLayer;
-  polyline: (
-    coords: [number, number][],
-    opts: Record<string, unknown>,
-  ) => LeafletLayer;
+  polyline: (coords: [number, number][], opts: Record<string, unknown>) => LeafletLayer;
   latLngBounds: (points: [number, number][]) => LeafletBounds;
-  divIcon: (opts: {
-    html: string;
-    className: string;
-    iconSize: [number, number];
-    iconAnchor: [number, number];
-    popupAnchor: [number, number];
-  }) => LeafletIcon;
+  divIcon: (opts: { html: string; className: string; iconSize: [number, number]; iconAnchor: [number, number]; popupAnchor: [number, number]; }) => LeafletIcon;
 }
-
-declare global {
-  interface Window {
-    L: LeafletStatic;
-  }
-}
-
-// ─── Types ───────────────────────────────────────────────────────────────────
+declare global { interface Window { L: LeafletStatic; } }
 
 export interface LiveMapProps {
   dark:              boolean;
@@ -64,32 +36,16 @@ export interface LiveMapProps {
   destinationLabel?: string;
   height?:           number;
 }
-
-interface LayerRefs {
-  origin?: LeafletLayer;
-  dest?:   LeafletLayer;
-  route?:  LeafletLayer;
-}
-
-interface OsrmGeoJsonCoord extends Array<number> {
-  0: number; // lng
-  1: number; // lat
-}
-
-interface OsrmRoute {
-  geometry: { coordinates: OsrmGeoJsonCoord[] };
-}
-
-interface OsrmResponse {
-  code:    string;
-  routes?: OsrmRoute[];
-}
-
-// ─── Constants ───────────────────────────────────────────────────────────────
+interface LayerRefs { origin?: LeafletLayer; dest?: LeafletLayer; route?: LeafletLayer; }
+interface OsrmGeoJsonCoord extends Array<number> { 0: number; 1: number; }
+interface OsrmRoute { geometry: { coordinates: OsrmGeoJsonCoord[] }; }
+interface OsrmResponse { code: string; routes?: OsrmRoute[]; }
 
 const LAGOS: [number, number] = [6.5244, 3.3792];
 
-// ─── Leaflet CDN loader ───────────────────────────────────────────────────────
+// Option-B pins — master (#f1f5f9 night / #020617 day) and dest (#64748b/#475569)
+// Route line: #334155 (border token) — no accent hue
+const ROUTE_COLOUR = "#334155";
 
 function loadLeaflet(): Promise<void> {
   return new Promise(resolve => {
@@ -101,14 +57,12 @@ function loadLeaflet(): Promise<void> {
       link.href   = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css";
       document.head.appendChild(link);
     }
-    const script    = document.createElement("script");
-    script.src      = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js";
-    script.onload   = () => resolve();
+    const script  = document.createElement("script");
+    script.src    = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js";
+    script.onload = () => resolve();
     document.head.appendChild(script);
   });
 }
-
-// ─── OSRM route fetcher ───────────────────────────────────────────────────────
 
 async function fetchRoute(
   origin: [number, number],
@@ -125,30 +79,18 @@ async function fetchRoute(
     return json.routes[0].geometry.coordinates.map(
       ([lng, lat]) => [lat, lng] as [number, number],
     );
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
-
-// ─── Pin factory ─────────────────────────────────────────────────────────────
 
 function makePin(L: LeafletStatic, colour: string): LeafletIcon {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="40" viewBox="0 0 32 40">
-    <circle cx="16" cy="16" r="14" fill="${colour}" opacity="0.2"/>
-    <circle cx="16" cy="16" r="8"  fill="${colour}"/>
-    <circle cx="16" cy="16" r="4"  fill="#030712"/>
-    <line   x1="16" y1="24" x2="16" y2="40" stroke="${colour}" stroke-width="2" opacity="0.5"/>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
+    <circle cx="14" cy="14" r="12" fill="${colour}" opacity="0.15"/>
+    <circle cx="14" cy="14" r="7"  fill="${colour}"/>
+    <circle cx="14" cy="14" r="3"  fill="#0f172a"/>
+    <line   x1="14" y1="21" x2="14" y2="36" stroke="${colour}" stroke-width="1.5" opacity="0.4"/>
   </svg>`;
-  return L.divIcon({
-    html:        svg,
-    className:   "",
-    iconSize:    [32, 40],
-    iconAnchor:  [16, 40],
-    popupAnchor: [0, -40],
-  });
+  return L.divIcon({ html: svg, className: "", iconSize: [28, 36], iconAnchor: [14, 36], popupAnchor: [0, -36] });
 }
-
-// ─── Component ───────────────────────────────────────────────────────────────
 
 export default function LiveMap({
   dark,
@@ -162,11 +104,11 @@ export default function LiveMap({
   const mapRef       = useRef<LeafletMap | null>(null);
   const layersRef    = useRef<LayerRefs>({});
 
-  const master = dark ? "#FFFFFF" : "#0B1220";
-  const CYAN   = "#22D3EE";
-  const bg     = dark ? "#0a0e1a" : "#f1f5f9";
+  // Option-B tokens
+  const masterPin = dark ? "#f1f5f9" : "#020617";
+  const destPin   = dark ? "#64748b" : "#475569";
+  const bg        = dark ? "#0f172a" : "#f8fafc";
 
-  // Initialise map once
   useEffect(() => {
     if (!containerRef.current) return;
     let isMounted = true;
@@ -175,16 +117,20 @@ export default function LiveMap({
       if (!isMounted || !containerRef.current || mapRef.current) return;
       const L   = window.L;
       const map = L.map(containerRef.current, {
-        center:             LAGOS,
-        zoom:               13,
-        zoomControl:        true,
-        attributionControl: true,
+        center: LAGOS, zoom: 13, zoomControl: true, attributionControl: true,
       });
       mapRef.current = map;
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: 'GLYDNMAP',
-        maxZoom:   19,
-        className: dark ? "leaflet-tile-dark" : "",
+
+      // Dark mode: CartoDB Dark Matter (true dark tiles, no blue tint)
+      // Light mode: CartoDB Positron (clean light tiles)
+      const tileUrl = dark
+        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+
+      L.tileLayer(tileUrl, {
+        attribution: "GLYDNMAP",
+        maxZoom: 19,
+        subdomains: "abcd",
       }).addTo(map);
     });
 
@@ -192,11 +138,9 @@ export default function LiveMap({
       isMounted = false;
       if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
     };
-  // dark intentionally omitted — tile theme is set once at init
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dark]); // re-init on dark toggle so tile URL updates
 
-  // Update pins + route when coords change
   useEffect(() => {
     if (!mapRef.current || !window.L) return;
     const L   = window.L;
@@ -210,14 +154,12 @@ export default function LiveMap({
     if (!origin && !destination) { map.setView(LAGOS, 13); return; }
 
     if (origin) {
-      lrs.origin = L.marker(origin, { icon: makePin(L, master) })
-        .addTo(map)
-        .bindPopup(`<b>${originLabel}</b>`);
+      lrs.origin = L.marker(origin, { icon: makePin(L, masterPin) })
+        .addTo(map).bindPopup(`<b>${originLabel}</b>`);
     }
     if (destination) {
-      lrs.dest = L.marker(destination, { icon: makePin(L, CYAN) })
-        .addTo(map)
-        .bindPopup(`<b>${destinationLabel}</b>`);
+      lrs.dest = L.marker(destination, { icon: makePin(L, destPin) })
+        .addTo(map).bindPopup(`<b>${destinationLabel}</b>`);
     }
 
     if (origin && destination) {
@@ -225,11 +167,10 @@ export default function LiveMap({
       fetchRoute(origin, destination).then(coords => {
         if (!coords || !mapRef.current) return;
         lrs.route = L.polyline(coords, {
-          color:     CYAN,
-          weight:    3,
-          opacity:   0.85,
-          dashArray: "8 4",
-          lineCap:   "round",
+          color:   ROUTE_COLOUR,
+          weight:  3,
+          opacity: 0.9,
+          lineCap: "round",
         }).addTo(mapRef.current);
       });
     } else if (origin) {
@@ -238,48 +179,38 @@ export default function LiveMap({
       map.setView(destination, 15);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [origin, destination]);
+  }, [origin, destination, dark]);
 
   return (
     <>
       <style>{`
-        .leaflet-tile-dark {
-          filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
-        }
         .leaflet-container {
           background: ${bg};
           font-family: ui-sans-serif, system-ui, sans-serif;
         }
         .leaflet-popup-content-wrapper {
-          background: ${dark ? "#0E1527" : "#ffffff"};
-          color: ${dark ? "#e2e8f0" : "#0B1220"};
-          border: 1px solid ${dark ? "rgba(30,58,95,0.55)" : "#e2e8f0"};
+          background: ${dark ? "#1e293b" : "#ffffff"};
+          color: ${dark ? "#f1f5f9" : "#020617"};
+          border: 1px solid ${dark ? "#334155" : "#e2e8f0"};
           border-radius: 4px;
           box-shadow: none;
           font-size: 11px;
           font-family: ui-monospace, monospace;
         }
-        .leaflet-popup-tip {
-          background: ${dark ? "#0E1527" : "#ffffff"};
-        }
+        .leaflet-popup-tip { background: ${dark ? "#1e293b" : "#ffffff"}; }
         .leaflet-control-zoom a {
-          background: ${dark ? "#091120" : "#ffffff"} !important;
-          color: ${dark ? "#94a3b8" : "#0B1220"} !important;
-          border-color: ${dark ? "rgba(30,58,95,0.55)" : "#e2e8f0"} !important;
+          background: ${dark ? "#1e293b" : "#ffffff"} !important;
+          color: ${dark ? "#94a3b8" : "#020617"} !important;
+          border-color: ${dark ? "#334155" : "#e2e8f0"} !important;
         }
         .leaflet-control-attribution {
-          background: ${dark ? "rgba(9,17,32,0.8)" : "rgba(255,255,255,0.8)"} !important;
+          background: ${dark ? "rgba(15,23,42,0.85)" : "rgba(255,255,255,0.85)"} !important;
           color: ${dark ? "#475569" : "#94a3b8"} !important;
           font-size: 9px;
         }
-        .leaflet-control-attribution a {
-          color: ${dark ? "#64748b" : "#64748b"} !important;
-        }
+        .leaflet-control-attribution a { color: ${dark ? "#64748b" : "#64748b"} !important; }
       `}</style>
-      <div
-        ref={containerRef}
-        style={{ height, width: "100%", backgroundColor: bg }}
-      />
+      <div ref={containerRef} style={{ height, width: "100%", backgroundColor: bg }} />
     </>
   );
 }
